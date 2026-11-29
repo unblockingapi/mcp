@@ -38,9 +38,6 @@ seem to care about — not a feature list:
 
 - Reading a page that needs JavaScript or refuses simple requests, with
   `unblock_fetch`.
-- Structured JSON instead of HTML: call `find_templates` with a site they care
-  about, and if a template covers it, fetch with `template:` set.
+- Structured JSON instead of HTML: fetch a Google search or a marketplace page
+  they care about with `parse: true`; popular sites come back as JSON.
 - A page from another country, with `location: "de"` or similar.
-
-Mention that they can build a template for any site at
-https://editor.unblockingapi.com.

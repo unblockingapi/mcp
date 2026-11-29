@@ -11,25 +11,44 @@ Track where domains rank on Google for a list of keywords, per country, over tim
 
 ## Fetching
 
-One request per keyword per country per check, using the Google template:
+One request per keyword per country per check, with `parse: true` so Google
+results come back as JSON when UnblockingAPI's Google parser covers the page,
+and your own HTML parsing when it does not (`parse: "unavailable"`) or fails
+(`parse_error: true`):
 
 ```js
 const q = new URLSearchParams({ q: keyword, hl: language, gl: country });
 const page = await unblock(`https://www.google.com/search?${q}`, {
-  template: "kjellberg/google-search",
+  parse: true,
   location: country,          // search from that country
-});
-const results = page.response.results;  // [{ position, title, description, url }]
+}, apiKey);
+const results = page.response_format === "json" && Array.isArray(page.response?.results)
+  ? page.response.results     // [{ position, title, url, … }]
+  : parseGoogleHtml(page.response);  // parse unavailable or parse_error: the page itself
 const hit = results.find((r) => { const h = hostOf(r.url); return h === domain || h.endsWith("." + domain); });  // exact host or a real subdomain, never notexample.com
 await saveRanking({ keywordId, position: hit?.position ?? null, url: hit?.url, title: hit?.title, top: results.slice(0, 10) });
 
 function hostOf(url) { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } }
+
+// The fallback: each organic result is an <a> holding an <h3> title.
+function parseGoogleHtml(html) {
+  const { document } = parseHTML(html);   // linkedom (or cheerio)
+  const seen = new Set();
+  return [...document.querySelectorAll("a:has(h3)")]
+    .map((a) => ({ title: a.querySelector("h3").textContent.trim(), url: a.getAttribute("href") }))
+    .filter((r) => r.url?.startsWith("http") && !seen.has(r.url) && seen.add(r.url))
+    .map((r, i) => ({ position: i + 1, ...r }));
+}
 ```
 
+- Check the JSON shape with one real fetch before writing types, and keep the
+  HTML fallback: a parse result and your own parser should give the same
+  `{ position, title, url }` rows.
 - `location` and `gl` should match: results differ by country.
 - Google returns about 10 organic results per page; for deeper tracking fetch
   page 2 with `start=10`. Not found = "not in the top N" (store null).
-- Pin the template version in production (`kjellberg/google-search@<n>`).
+- Log how often the fallback runs; if it suddenly always runs, Google changed
+  its markup and the HTML parser may need a look too.
 
 ## Scheduling
 

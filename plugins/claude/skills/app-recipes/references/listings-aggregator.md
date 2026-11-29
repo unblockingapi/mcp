@@ -5,18 +5,19 @@ normalised into one schema, with filters and links back to the source.
 
 ## 1. Pick the sources and how to read each
 
-For each source site, in this order:
+For each source site, fetch one real search-results page with `parse: true`:
 
-1. A published template: look up its host in
-   `https://api.unblockingapi.com/templates.json?limit=200` (or `find_templates`
-   in an MCP session). Property examples: `kjellberg/idealista-search` (idealista.com
-   search pages, Spain), `kjellberg/hi-homes-search`, `kjellberg/serneholt-estates-search`,
-   `kjellberg/marbella-living-search`. Check the output shape (see the
-   `templates` guide).
-2. No template: build one in the visual editor (https://editor.unblockingapi.com)
-   from a search-results page, then call it by name. This is the most robust
-   option for sites you'll fetch every day.
-3. Or fetch the HTML and parse the listing cards in code.
+1. `response_format: "json"`: UnblockingAPI keeps a parser for that site, and
+   `response` holds the listings as fields. Note the shape and map it.
+2. `parse: "unavailable"`: no parser covers it (yet). Parse the listing cards
+   from the HTML in code (cheerio or linkedom, BeautifulSoup or selectolax),
+   selecting the repeated card element.
+
+Store per source whether it uses `parse: true`, and branch on
+`response_format` rather than assuming it. For a JSON source, handle
+`parse_error: true` (the site changed its markup) by keeping the last good data
+for that run, or with an HTML parser as a fallback. Coverage grows, so re-check
+the HTML-only sources with `parse: true` now and then.
 
 Use the source's search/listing pages (with filters in the URL), not one request
 per property: a results page yields 20-50 listings per credit. Fetch detail pages
@@ -40,7 +41,7 @@ type Listing = {
 };
 ```
 
-Write one small mapper per source from its template output to `Listing`; parse
+Write one small mapper per source from its JSON (or your HTML parser's output) to `Listing`; parse
 prices and sizes defensively (strip currency symbols, thousands separators).
 
 ## 3. Refresh

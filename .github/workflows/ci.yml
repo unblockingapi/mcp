@@ -17,8 +17,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
-      # Keyless: tool listing, the HTTP auth gate and the public template
-      # catalogue. Live fetches need a key and cost credits, so they stay local.
+      # Keyless: tool listing, schemas, the guides and the HTTP auth gate.
+      # Live fetches need a key and cost credits, so they stay local.
       - run: npm run smoke
       - run: npm run smoke:http
       # Installs as users do (npx -y from the packed tarball): catches a

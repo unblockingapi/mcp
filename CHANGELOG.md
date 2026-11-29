@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.10.0 — 2026-11-29
+
+Templates are no longer a customer-facing product: there is no public template
+library or editor any more. Structured data now comes from `parse: true`.
+
+### Removed
+
+- The `find_templates` tool and `unblock_fetch`'s `template` argument, with the
+  client code for `GET /templates.json` and the template URL matcher
+  (`templateMatchesUrl` is no longer exported).
+- The `templates` build guide and the Claude plugin's `templates` skill.
+
+### Added
+
+- `unblock_fetch` takes `parse: true`. UnblockingAPI keeps parsers for popular
+  sites (search engines, marketplaces, …) and coverage grows: when one covers
+  the URL the result is JSON (`api_name` names the parser); when none does, the
+  page comes back as usual and the metadata says `parse: "unavailable"`, with a
+  note; when the parser fails, `parse_error: true` and the page. `parse` never
+  changes how the page is fetched or what it costs. It is part of the free
+  re-read key, so a re-read with another `select` or `format` reuses the same
+  answer, and `parse: false` shares the copy of a fetch without it.
+
+### Changed
+
+- The `api` guide (and the plugin's bundled copy) documents structured data
+  with `parse: true`; the rank-tracker, price-monitor and listings-aggregator
+  recipes ask for `parse: true` and fall back to parsing the HTML when parse is
+  unavailable or fails. Server instructions, tool descriptions, the Claude and
+  Cursor plugins, the READMEs, setup docs and registry metadata no longer
+  mention templates.
+- The free re-read key no longer depends on the order a client sent the
+  arguments in.
+
+### Compatibility
+
+- Older installs keep working: the API still accepts `template` from callers
+  that send it.
+
 ## 0.9.1 — 2026-11-14
 
 ### Fixed

@@ -8,9 +8,11 @@ an empty page or a challenge page, use the `unblock_fetch` tool from the
 `unblockingapi` MCP server. Leave `render` unset: the API fetches plainly first
 and uses a real browser only when the page needs one.
 
-Before parsing a well-known site by hand, call `find_templates` with the URL.
-If a template covers it, pass its reference as `unblock_fetch`'s `template`
-argument to get structured JSON instead of a page to parse. `find_templates`
-is free; each successful `unblock_fetch` costs 1 credit and failures are free.
+When you need data from a well-known site (search results, a marketplace,
+listings), pass `parse: true`: if UnblockingAPI keeps a parser for the site
+the result is structured JSON, otherwise the page comes back as usual with
+`parse: "unavailable"` and you read it yourself. `parse` does not change the
+fetch or its cost; each successful `unblock_fetch` costs 1 credit and failures
+are free.
 
 Before writing code that calls UnblockingAPI, call `get_build_guide`.

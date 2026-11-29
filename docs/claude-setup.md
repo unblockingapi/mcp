@@ -1,8 +1,8 @@
 # UnblockingAPI for Claude
 
 Give Claude a real browser. Once connected, Claude reads bot-protected pages,
-renders JavaScript when a page needs it, and pulls structured JSON from any site
-a published template covers — all through your own UnblockingAPI key.
+renders JavaScript when a page needs it, and pulls structured JSON from popular
+sites UnblockingAPI keeps a parser for — all through your own UnblockingAPI key.
 
 **Before you start:** sign up at <https://unblockingapi.com>. New accounts get
 500 free credits once they confirm their email, no card required.
@@ -54,10 +54,10 @@ members then click *Connect*.
 The plugin is the full package: the hosted MCP server, signed in with your
 UnblockingAPI account (no key to copy), skills, and a `/unblockingapi:setup`
 command that checks everything works. The skills teach Claude to read pages
-with the fetch-then-render workflow and templates (`unblock`), and to write
-code on the REST API: `build-app` (keys, timeouts, background jobs, retries),
-`templates` (JSON from a site in your app) and `app-recipes` (rank tracker,
-price monitor, listings aggregator).
+with the fetch-then-render workflow and structured data (`unblock`), and to
+write code on the REST API: `build-app` (keys, timeouts, background jobs,
+retries, structured data with `parse`) and `app-recipes` (rank tracker, price
+monitor, listings aggregator).
 
 ### Install it from the Claude Code UI
 
@@ -81,12 +81,12 @@ credits once you confirm your email, no card) and approve. Or type `/unblockinga
 you through it and confirms when it works.
 
 **4. Check it landed.** `/mcp` should show `unblockingapi` as connected with
-three tools: `unblock_fetch`, `find_templates` and `get_build_guide`. Then try:
+two tools: `unblock_fetch` and `get_build_guide`. Then try:
 
 > Use unblockingapi to get the Google results for "wikipedia" as structured data.
 
-Claude should call `find_templates`, find the Google search template, and come
-back with parsed results rather than HTML.
+Claude should call `unblock_fetch` with `parse: true` and come back with parsed
+results rather than HTML.
 
 ### Install it from the terminal
 
@@ -110,7 +110,7 @@ so new tools arrive without reinstalling.
 ## Claude Code: MCP server only
 
 If you'd rather not install a plugin, register the server directly. You get the
-same three tools: `unblock_fetch`, `find_templates` and `get_build_guide`, without
+same two tools: `unblock_fetch` and `get_build_guide`, without
 the plugin's skill and setup command.
 
 **Hosted (recommended)** — nothing to install, and you sign in instead of
@@ -159,8 +159,7 @@ You don't have to name the tools. Ask naturally:
 
 - *"Read https://example.com/changelog and tell me what changed in the last release."*
 - *"Fetch this page from a German IP: https://…"* → `location: "de"`
-- *"Is there a template for this site?"* → `find_templates(url)`
-- *"Pull this listing as structured data"* → `find_templates`, then `unblock_fetch` with `template:`
+- *"Pull this listing as structured data"* → `unblock_fetch(url, parse: true)`
 
 Each successful fetch costs 1 credit; failures are free. Rendered fetches cost
 the same as plain ones but take longer, which is why Claude tries plain first.

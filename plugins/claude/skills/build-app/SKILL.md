@@ -1,6 +1,6 @@
 ---
 name: build-app
-description: Use when writing code that calls UnblockingAPI, or code that must fetch or scrape web pages from an app, script, backend, scheduled job or integration and UnblockingAPI is the chosen fetcher. Covers the REST API (POST /unblock), keeping the key server-side, timeouts and background jobs, concurrency, retries, credits and getting complete pages.
+description: Use when writing code that calls UnblockingAPI, or code that must fetch or scrape web pages or get structured data (JSON fields) from websites in an app, script, backend, scheduled job or integration and UnblockingAPI is the chosen fetcher. Covers the REST API (POST /unblock), structured data with parse=true, keeping the key server-side, timeouts and background jobs, concurrency, retries, credits and getting complete pages.
 ---
 
 # Building on UnblockingAPI
@@ -11,8 +11,8 @@ do not route app code through the MCP tools: those are for reading pages in this
 conversation, not for code that runs later.
 
 Read `references/api.md` before writing the client code. It has the request and
-response fields, the status codes and drop-in client functions for JavaScript
-and Python. Read `references/fetch-tuning.md` when a page comes back incomplete.
+response fields, the status codes, structured data with `parse: true` and
+drop-in client functions for JavaScript and Python. Read `references/fetch-tuning.md` when a page comes back incomplete.
 
 ## Rules that decide whether the app works
 
@@ -36,10 +36,12 @@ and Python. Read `references/fetch-tuning.md` when a page comes back incomplete.
    browser per site when it must. Set `render: true` only for content that
    JavaScript fills in after load, and use the wait options from
    `references/fetch-tuning.md` only when content is actually missing.
-5. **Look for a template before writing a parser.** A template returns JSON
-   instead of HTML and can be fixed without redeploying the app. Use the
-   `templates` skill (or `find_templates` with the target URL) first; parse the
-   HTML yourself only when none covers the site.
+5. **Ask for `parse: true` before writing a parser.** UnblockingAPI keeps
+   parsers for popular sites (search engines, marketplaces, …) and returns JSON
+   when one covers the URL, at no extra cost. When the response says
+   `parse: "unavailable"`, or `parse_error: true` (the site changed its markup),
+   `response` is the page: parse the HTML yourself. Branch on `response_format`
+   and write types from a real response, not a guess.
 6. **Credits.** Every successful fetch costs 1 credit, failures are free.
    Estimate the monthly cost for the user (items x checks per day x 30), cache
    what was fetched instead of re-fetching, and schedule refreshes no more often
@@ -56,7 +58,8 @@ and Python. Read `references/fetch-tuning.md` when a page comes back incomplete.
 - The key is loaded from the host's secret store at runtime, and a missing key gives a clear error.
 - The timeout is 180 s and fetching happens outside short web requests.
 - 429/503/504 are retried with backoff, 402 stops the run.
-- Templates are pinned (`handle/name@n`) and `parse_error: true` is handled.
+- With `parse: true`, the code branches on `response_format` and handles
+  `parse: "unavailable"` and `parse_error: true` with an HTML fallback.
 - Tell the user where to put the key (their dashboard at unblockingapi.com has
   it; new accounts get 500 free credits once they confirm their email) and what the job will cost per month.
 

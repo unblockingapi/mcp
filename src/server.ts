@@ -10,10 +10,6 @@ import {
   UnblockingApiClient,
   UnblockingApiError,
   type ApiResult,
-  TEMPLATES_MAX_LIMIT,
-  type TemplateCatalogue,
-  type TemplateEntry,
-  type TemplateQuery,
   type UnblockParams,
   type VerificationVendor,
 } from "./client.js";
@@ -21,7 +17,7 @@ import { PAGE_CACHE_TTL_MS, PageCache, shapeBody, type BodyFormat } from "./page
 import { GUIDE_TOPICS, readGuide, type GuideTopic } from "./guides.js";
 import { appUrl, saveKey, startDeviceGrant, waitForApproval, type DeviceGrant } from "./device.js";
 
-export const VERSION = "0.9.1";
+export const VERSION = "0.10.0";
 
 /** Default cap on the body returned to the model, after Markdown conversion or `select`. */
 const DEFAULT_MAX_CHARS = 80_000;
@@ -37,7 +33,7 @@ unblock_fetch is useful for pages a plain HTTP fetch can't read: pages that need
 Reading a page:
 - Leave render unset: the API fetches plainly first and switches to a real browser when the page is blocked, a challenge wall or an empty JavaScript shell (learned per site). render_reason says which.
 - The body comes back as Markdown by default. Ask for format "html" when you need markup or attributes (links, data-* values, custom elements); add select (a CSS selector) to keep only the part you need, such as the items of a list. Re-reading the same fetch with another select or format reuses the page already fetched: no new request, no credit.
-- Templates turn a page into JSON. Before scraping a well-known site by hand, call find_templates with the URL; if one matches, pass its reference as template.
+- Structured data: pass parse: true. UnblockingAPI keeps parsers for popular sites (search engines, marketplaces, …) and coverage grows; when one covers the URL the body is JSON, otherwise the page comes back as usual with parse "unavailable" and you read it yourself. parse never changes how the page is fetched or what it costs.
 
 When the content you need is missing, change the fetch, not just the reading of it:
 - a list or feed that continues below the fold or loads more as you scroll: scroll_steps (2-5);
@@ -47,7 +43,7 @@ When the content you need is missing, change the fetch, not just the reading of 
 - a page that needs time before it is complete: wait_min_ms.
 The response's readiness block and notes say what happened and what to try. Each fetch with new options is a new request.
 
-Building an app or script that fetches pages with UnblockingAPI (a rank tracker, a listings aggregator, a price monitor, …): call get_build_guide first. It explains the REST API, keeping the key server-side, templates and complete recipes, so the app calls the API directly with plain HTTP.
+Building an app or script that fetches pages with UnblockingAPI (a rank tracker, a listings aggregator, a price monitor, …): call get_build_guide first. It explains the REST API, keeping the key server-side, structured data with parse and complete recipes, so the app calls the API directly with plain HTTP.
 
 Every successful fetch costs 1 credit; failures are free. Re-reading the exact same fetch (another select or format) within ${PAGE_CACHE_TTL_MINUTES} minutes is free; pass fresh: true to fetch again. max_age accepts the API's cached copy (up to 300 s) but still costs 1 credit.`;
 
@@ -115,6 +111,7 @@ function toToolResult(result: ApiResult, opts: RenderOptions = {}): ToolResult {
     ...(result.wait_timed_out ? { wait_timed_out: true } : {}),
     ...(result.readiness ? { readiness: result.readiness } : {}),
     ...(result.parse_error ? { parse_error: true } : {}),
+    ...(result.parse === "unavailable" ? { parse: "unavailable" } : {}),
     ...(result.cached ? { cached: true } : {}),
     ...(opts.reusedAgeMs !== undefined ? { reused_fetch: true, reused_age_s: Math.round(opts.reusedAgeMs / 1000) } : {}),
     ...(truncated ? { truncated: true, total_chars: totalChars, returned_chars: maxChars } : {}),
@@ -137,8 +134,14 @@ function toToolResult(result: ApiResult, opts: RenderOptions = {}): ToolResult {
         "If it was a wait_for selector, check it against this page with format \"html\" before retrying - a selector that is not on the page will time out again.",
     );
   }
-  if (result.parse_error) {
-    notes.push("The template's parser failed on this page (its markup may have changed); the page is returned instead.");
+  if (!failed && result.parse_error) {
+    notes.push("The site's parser failed on this page (its markup may have changed); the page is returned instead - read the data from it yourself.");
+  }
+  if (!failed && result.parse === "unavailable") {
+    notes.push("No parser covers this site yet (parse: \"unavailable\"); the page is returned as usual - read the data from it yourself.");
+  }
+  if (opts.select && result.response_format === "json") {
+    notes.push("select and format apply to pages, not to structured JSON; the whole parsed result is returned.");
   }
   if (selectError) {
     notes.push(`select is not a valid CSS selector (${selectError}); the whole page is returned instead.`);
@@ -216,184 +219,10 @@ async function safe(fn: () => Promise<ToolResult>): Promise<ToolResult> {
   }
 }
 
-/**
- * Does this template cover that URL? A port of Rails' Templates::Matcher, the
- * grammar the editor and the library suggest templates with, so this answers
- * the same:
- *   host  labels compared exactly after dropping "www.", with an optional
- *         leading "*." (the apex and any subdomain) or trailing ".*" (one or
- *         two TLD labels: .com, .co.uk);
- *   path  a segment prefix: "*" is exactly one segment, "**" the rest, and a
- *         "*" inside a segment is any run of characters ("/*.html", "/p/item-*").
- * The catalogue does not expose a template's required query keys, so those
- * are not checked here.
- */
-export function templateMatchesUrl(template: TemplateEntry, url: string): boolean {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return false;
-  }
-  const stripWww = (h: string) => h.trim().toLowerCase().replace(/^www\./, "");
-  const patternHost = stripWww(template.host ?? "");
-  if (!patternHost) return false;
-  return hostMatches(patternHost.split("."), stripWww(parsed.hostname).split(".")) && pathMatches(template.path ?? "/", parsed.pathname);
-}
-
-function hostMatches(pattern: string[], labels: string[]): boolean {
-  if (pattern[0] === "*") {
-    const rest = pattern.slice(1);
-    return labels.length >= rest.length && labels.slice(labels.length - rest.length).join(".") === rest.join(".");
-  }
-  if (pattern[pattern.length - 1] === "*") {
-    const head = pattern.slice(0, -1);
-    const tld = labels.length - head.length;
-    return labels.slice(0, head.length).join(".") === head.join(".") && tld >= 1 && tld <= 2;
-  }
-  return labels.join(".") === pattern.join(".");
-}
-
-function pathMatches(patternPath: string, path: string): boolean {
-  const normalized = patternPath.trim() || "/";
-  const pattern = normalized === "/" ? [] : normalized.replace(/\/+$/, "").replace(/^\//, "").split("/");
-  const segments = path.split("/").filter(Boolean);
-  for (let i = 0; i < pattern.length; i++) {
-    if (pattern[i] === "**") return true;
-    const segment = segments[i];
-    if (segment === undefined || !segmentMatches(pattern[i], segment)) return false;
-  }
-  return true;
-}
-
-/** "*" anywhere in a segment pattern is any run of characters; literal pieces must appear in order. */
-function segmentMatches(pattern: string, segment: string): boolean {
-  if (pattern === "*") return true;
-  if (!pattern.includes("*")) return segment === pattern;
-  const parts = pattern.split("*");
-  const first = parts[0];
-  const last = parts[parts.length - 1];
-  if (!segment.startsWith(first)) return false;
-  let at = first.length;
-  for (const piece of parts.slice(1, -1)) {
-    if (!piece) continue;
-    const found = segment.indexOf(piece, at);
-    if (found < 0) return false;
-    at = found + piece.length;
-  }
-  return !last || (segment.endsWith(last) && segment.length - last.length >= at);
-}
-
-/**
- * The catalogue is public and changes slowly; one fetch per 5 minutes keeps
- * repeated discovery calls off the wire without going stale in a session.
- */
-const CATALOGUE_TTL_MS = 5 * 60 * 1000;
-const QUERY_CACHE_MAX = 100;
-let catalogueCache: { at: number; catalogue: TemplateCatalogue } | null = null;
-const queryCache = new Map<string, { at: number; catalogue: TemplateCatalogue }>();
-/** Until when the API is known to be one that ignores url / q / page (no `total` in its answer). */
-let legacyFeedUntil = 0;
-
-/** Forget every cached catalogue answer (tests). */
-export function resetTemplateCaches(): void {
-  catalogueCache = null;
-  queryCache.clear();
-  legacyFeedUntil = 0;
-}
-
-async function currentCatalogue(client: UnblockingApiClient): Promise<TemplateCatalogue> {
-  if (catalogueCache && Date.now() - catalogueCache.at < CATALOGUE_TTL_MS) {
-    return catalogueCache.catalogue;
-  }
-  const catalogue = await client.templates();
-  catalogueCache = { at: Date.now(), catalogue };
-  return catalogue;
-}
-
-async function queriedCatalogue(client: UnblockingApiClient, query: TemplateQuery): Promise<TemplateCatalogue> {
-  const key = JSON.stringify(query);
-  const hit = queryCache.get(key);
-  if (hit && Date.now() - hit.at < CATALOGUE_TTL_MS) return hit.catalogue;
-  const catalogue = await client.templates(query);
-  queryCache.delete(key);
-  queryCache.set(key, { at: Date.now(), catalogue });
-  for (const [oldest] of queryCache) {
-    if (queryCache.size <= QUERY_CACHE_MAX) break;
-    queryCache.delete(oldest);
-  }
-  return catalogue;
-}
-
-export interface TemplateSearch {
-  /** Every template matching the filters, across all pages. */
-  matched: number;
-  /** The requested page of them. */
-  templates: TemplateEntry[];
-  categories: TemplateCatalogue["categories"];
-  /** Only a slice of the catalogue could be searched (an API without server-side search, at its 200 cap). */
-  partialCatalogue?: number;
-}
-
-/**
- * Ask the API to match url / search / category over the whole catalogue and
- * return one page. An API that predates server-side search answers without
- * `total`; then filter its most-used 200 here, as before, and say so when
- * that list was cut at the cap.
- */
-export async function searchTemplates(
-  client: UnblockingApiClient,
-  opts: { url?: string; search?: string; category?: string; limit: number; page: number },
-): Promise<TemplateSearch> {
-  const { url, search, category, limit, page } = opts;
-  if (Date.now() >= legacyFeedUntil) {
-    const answer = await queriedCatalogue(client, { url, q: search, category, limit, page });
-    if (typeof answer.total === "number") {
-      return { matched: answer.total, templates: answer.templates, categories: answer.categories };
-    }
-    legacyFeedUntil = Date.now() + CATALOGUE_TTL_MS;
-  }
-
-  const catalogue = await currentCatalogue(client);
-  let templates = catalogue.templates;
-  if (url) templates = templates.filter((t) => templateMatchesUrl(t, url));
-  if (category) templates = templates.filter((t) => t.category === category);
-  if (search) {
-    const needle = search.toLowerCase();
-    templates = templates.filter((t) =>
-      [t.name, t.reference, t.host, t.description].some((s) => s?.toLowerCase().includes(needle)),
-    );
-  }
-  return {
-    matched: templates.length,
-    templates: templates.slice((page - 1) * limit, page * limit),
-    categories: catalogue.categories,
-    ...(catalogue.templates.length >= TEMPLATES_MAX_LIMIT ? { partialCatalogue: catalogue.templates.length } : {}),
-  };
-}
-
 const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 
 /** Shared by every server instance in the process; partitioned by API key. */
 const pageCache = new PageCache();
-
-/** Where a template's output shape is published (keyless). */
-const TEMPLATE_DETAILS_BASE = (process.env.UNBLOCKINGAPI_APP_URL || "https://app.unblockingapi.com").replace(/\/+$/, "");
-
-/** A template's JSON output shape, or null when it can't be fetched. */
-async function templateShape(reference: string): Promise<string | null> {
-  try {
-    const res = await fetch(`${TEMPLATE_DETAILS_BASE}/public/v1/templates/${reference}`, {
-      headers: { Accept: "application/json", "User-Agent": "unblockingapi-mcp" },
-      signal: AbortSignal.timeout(5_000),
-    });
-    if (!res.ok) return null;
-    const body = (await res.json()) as { response_skeleton?: string };
-    return body.response_skeleton ?? null;
-  } catch {
-    return null;
-  }
-}
 
 // --- Shared parameter schemas -----------------------------------------------
 const locationSchema = z
@@ -432,21 +261,6 @@ const waitRuleSchema = z.object({
     .describe("Replacement wait_for when the guard is visible: a mode or a CSS selector. Empty = capture as-is."),
 });
 
-function formatTemplate(t: TemplateEntry): string {
-  const where = [t.host, t.path].filter(Boolean).join("");
-  const how = [t.render ? "rendered" : "plain HTTP", t.location ? `from ${t.location.toUpperCase()}` : null]
-    .filter(Boolean)
-    .join(", ");
-  return [
-    `- ${t.reference} — ${t.name}${t.description ? `: ${t.description}` : ""}`,
-    `    for: ${where} (${how}) · fields: ${t.fields.join(", ")}`,
-    `    example: unblock_fetch(url: "${t.sample_url}", template: "${t.reference}")`,
-  ].join("\n");
-}
-
-/** Enough to choose from without flooding the context on a large catalogue. */
-const DEFAULT_TEMPLATE_LIMIT = 25;
-
 export interface SignInOptions {
   /** How the approval page names this agent (its own claim; shown as such). */
   clientName?: string;
@@ -483,8 +297,8 @@ export function createServer(client: UnblockingApiClient, options: ServerOptions
         "Returns the page as Markdown (or cleaned HTML with format: 'html'); select narrows it to the part you need. " +
         "If content is missing, fetch again with scroll_steps or wait_for. Picks the " +
         "mode itself by default: a plain HTTP fetch first, and a real browser when the site blocks it " +
-        "or needs JavaScript. Pass a template reference to get structured JSON instead of HTML — call " +
-        "find_templates with the url first to see whether one exists. " +
+        "or needs JavaScript. Pass parse: true for structured JSON when UnblockingAPI keeps a parser for the " +
+        "site; otherwise the page comes back as usual. " +
         "Costs 1 credit per successful fetch; failures are free.",
       inputSchema: {
         url: z.string().url().describe("The HTTP/HTTPS URL to fetch. Media and binary files are rejected."),
@@ -561,24 +375,20 @@ export function createServer(client: UnblockingApiClient, options: ServerOptions
               "for content that is absent from the first capture.",
           ),
         max_age: maxAgeSchema,
-        template: z
-          .string()
-          .regex(
-            /^(?:[a-z0-9][a-z0-9-]{1,48}[a-z0-9]\/)?[a-z0-9][a-z0-9-]{1,48}[a-z0-9](?:@[1-9]\d{0,8})?$/,
-            "template reference like 'handle/name', optionally pinned as 'handle/name@3'",
-          )
+        parse: z
+          .boolean()
           .optional()
           .describe(
-            "Parse the page with a published template and return JSON instead of HTML. Takes a " +
-              "template reference like 'handle/name' — call find_templates with this url first to see " +
-              "whether one covers the site. Append '@<version>' to pin a version (the response's " +
-              "template_version is the one that answered). The template forces its own render and wait settings.",
+            "Ask for structured JSON. UnblockingAPI keeps parsers for popular sites (search engines, marketplaces, …) " +
+              "and coverage grows. When one covers the URL, the body is JSON and api_name names the parser; when none " +
+              "does, the page comes back as usual with parse \"unavailable\"; when the parser fails on the page " +
+              "(parse_error), the page is returned instead. Never changes how the page is fetched or what it costs.",
           ),
         format: z
           .enum(["markdown", "html"])
           .optional()
           .describe(
-            'How the page comes back (template results are always JSON). "markdown" (default): text, headings, links and ' +
+            'How the page comes back (a parse result is always JSON). "markdown" (default): text, headings, links and ' +
               'lists, a fraction of the size. "html": the cleaned markup, for attributes, custom elements and choosing a select.',
           ),
         select: z
@@ -601,7 +411,9 @@ export function createServer(client: UnblockingApiClient, options: ServerOptions
     },
     async ({ max_chars, format, select, fresh, ...params }) =>
       safe(async () => {
-        const fetchParams = params as UnblockParams;
+        // parse: false asks for the same as leaving it out; drop it so both share one cached copy.
+        const { parse, ...rest } = params;
+        const fetchParams = (parse ? { ...rest, parse: true } : rest) as UnblockParams;
         const key = PageCache.key(client.apiKey, fetchParams);
         const tunedWait = Boolean(
           fetchParams.wait_for || fetchParams.scroll_steps || fetchParams.wait_min_ms || fetchParams.wait_rules?.length,
@@ -616,103 +428,6 @@ export function createServer(client: UnblockingApiClient, options: ServerOptions
       }),
   );
 
-  // --- Tool: find_templates ----------------------------------------------------
-  server.registerTool(
-    "find_templates",
-    {
-      title: "Find a structured-data template",
-      description:
-        "Find published templates that parse a site into structured JSON instead of HTML. Pass the " +
-        "url you are about to fetch to see whether one already covers it — do this before writing " +
-        "your own extraction for a well-known site. Also searches by keyword or category. Each " +
-        "result shows the fields it returns and an example call; pass its reference as " +
-        "unblock_fetch's template argument. Free — no credit is charged.",
-      inputSchema: {
-        url: z
-          .string()
-          .optional()
-          .describe("A URL you intend to fetch. Returns the templates built for that site, if any."),
-        search: z
-          .string()
-          .optional()
-          .describe("Keyword matched against a template's name, reference, host and description (e.g. 'property', 'company')."),
-        category: z
-          .string()
-          .optional()
-          .describe("Category slug, e.g. 'search-results', 'real-estate', 'business-directories'. Omit all filters to see the categories."),
-        limit: z
-          .number()
-          .int()
-          .min(1)
-          .max(100)
-          .optional()
-          .describe(`Maximum templates to return (default ${DEFAULT_TEMPLATE_LIMIT}).`),
-        page: z
-          .number()
-          .int()
-          .min(1)
-          .optional()
-          .describe("Which page of `limit` results to return, from 1, when more templates match than fit."),
-      },
-      annotations: { ...readOnly, openWorldHint: false },
-    },
-    async ({ url, search, category, limit, page }) =>
-      safe(async () => {
-        const perPage = limit ?? DEFAULT_TEMPLATE_LIMIT;
-        const pageNo = page ?? 1;
-        const { matched, templates: shown, categories: categoryRows, partialCatalogue } = await searchTemplates(client, {
-          url,
-          search,
-          category,
-          limit: perPage,
-          page: pageNo,
-        });
-        const categories = categoryRows
-          .filter((c) => c.templates_count > 0)
-          .map((c) => `${c.slug} (${c.templates_count})`)
-          .join(", ");
-        const partialNote = partialCatalogue
-          ? `\n\nNote: only the ${partialCatalogue} most-used templates could be searched; the catalogue may hold more, so a less-used match can be missing.`
-          : "";
-
-        if (!matched) {
-          const miss = url
-            ? `No template covers ${url}; fetch it with unblock_fetch.`
-            : "Nothing matched.";
-          return { content: [{ type: "text", text: `${miss}\n\nCategories: ${categories}${partialNote}` }] };
-        }
-        if (!shown.length) {
-          return {
-            content: [{ type: "text", text: `${matched} template(s) match, but page ${pageNo} is past the last one.${partialNote}` }],
-          };
-        }
-
-        // A short list is a decision about to be made: include what each
-        // template returns, so an agent writing code knows the JSON shape.
-        const shapes = shown.length <= 3 ? await Promise.all(shown.map((t) => templateShape(t.reference))) : [];
-        const described = shown.map((t, i) =>
-          shapes[i] ? `${formatTemplate(t)}\n    returns: ${shapes[i]!.replace(/\s+/g, " ")}` : formatTemplate(t),
-        );
-
-        const first = (pageNo - 1) * perPage + 1;
-        const last = first + shown.length - 1;
-        const more = last < matched ? `, raise limit or pass page: ${pageNo + 1}` : "";
-        const header =
-          matched === shown.length
-            ? `${matched} template(s) match:`
-            : `${matched} template(s) match, showing ${first}–${last} — narrow with search/category${more}:`;
-
-        return {
-          content: [
-            {
-              type: "text",
-              text: `${header}\n\n${described.join("\n\n")}\n\nCategories: ${categories}${partialNote}`,
-            },
-          ],
-        };
-      }),
-  );
-
   // --- Tool: get_build_guide ---------------------------------------------------
   server.registerTool(
     "get_build_guide",
@@ -722,7 +437,7 @@ export function createServer(client: UnblockingApiClient, options: ServerOptions
         "Read this before writing code that uses UnblockingAPI - an app, script, scheduled job or backend that fetches " +
         "web pages (a rank tracker, a listings aggregator, a price monitor, …). Returns the REST API reference for " +
         "calling it with plain HTTP (no SDK), how to keep the key server-side on platforms like Lovable, Replit and " +
-        "Next.js, how to use templates, and complete recipes. Free. Start with topic 'api', then the recipe that fits.",
+        "Next.js, how to get structured data with parse, and complete recipes. Free. Start with topic 'api', then the recipe that fits.",
       inputSchema: {
         topic: z
           .enum(GUIDE_TOPICS.map((g) => g.topic) as [GuideTopic, ...GuideTopic[]])

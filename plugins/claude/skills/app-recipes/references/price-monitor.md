@@ -10,10 +10,11 @@ Watch product pages and alert when a price changes or drops below a target.
 
 ## Fetching
 
-1. Look for a template for the shop (`templates.json` or `find_templates`); if
-   there is none and you track many products on one shop, build one in the
-   visual editor (title, price, availability) and call it by name.
-2. Otherwise fetch the page and parse the price in code. Prefer structured data
+1. Ask with `parse: true`: when UnblockingAPI keeps a parser for the shop, the
+   response is JSON (`response_format: "json"`) with the product's fields. Check
+   the shape with one real fetch and map it to your `price_checks` row.
+2. When the response says `parse: "unavailable"` or `parse_error: true`, it is
+   the page: parse the price in code. Prefer structured data
    in the HTML: scripts (JSON-LD included) are stripped from responses, but
    `itemprop="price"` / `data-price` attributes and meta tags
    (`product:price:amount`) usually survive; fall back to the price element's text.

@@ -3,8 +3,8 @@
  *
  * Endpoints used by the MCP server:
  *   - POST /unblock          → fetch a URL (plain HTTP or browser-rendered), optionally
- *                              parsed into JSON by a named template (`template=<name>`)
- *   - GET  /templates.json   → keyless catalogue of published templates
+ *                              returned as structured JSON (`parse: true`) when
+ *                              UnblockingAPI keeps a parser for the site
  *
  * Auth is an API key sent as `X-Api-Key`. The API is synchronous: a plain fetch
  * gives up after 30s, a rendered fetch after 140s, so the client's default
@@ -68,7 +68,8 @@ export interface UnblockParams {
   scroll_steps?: number;
   wait_min_ms?: number;
   max_age?: number;
-  template?: string;
+  /** Structured JSON when UnblockingAPI keeps a parser for the URL's site; never changes the fetch or its cost. */
+  parse?: boolean;
 }
 
 export interface Readiness {
@@ -95,7 +96,7 @@ export interface ApiResult {
   http_response_code: number | null;
   response_time_ms: number | null;
   render: boolean;
-  /** Why that mode: plain | fallback:<why> | site:<why> | wait | template | requested. */
+  /** Why that mode: plain | fallback:<why> | site:<why> | wait | requested. */
   render_reason?: string;
   location: string | null;
   response_format: "html" | "json";
@@ -103,77 +104,19 @@ export interface ApiResult {
   wait_timed_out?: boolean;
   /** Browser wait outcome, when the worker reports one. */
   readiness?: Readiness;
-  /** The template used, when one was requested. */
+  /** The parser that answered, with parse=true. */
   api_name?: string;
-  /** Which template version answered: the pinned one, or its latest. */
+  /** Which version of that parser answered. */
   template_version?: number;
-  /** The template matched but its parser failed; `response` is raw HTML. */
+  /** A parser covers the site but failed on this page; `response` is the page. */
   parse_error?: boolean;
+  /** parse=true, and no parser covers this URL: `response` is the page as usual. */
+  parse?: "unavailable";
   /** Served from the opt-in max_age cache. */
   cached?: boolean;
   error?: string;
   response?: string | unknown;
 }
-
-/** One entry of the public template catalogue (GET /templates.json). */
-export interface TemplateEntry {
-  reference: string;
-  api_name: string;
-  name: string;
-  description: string;
-  username: string;
-  category: string;
-  category_label: string;
-  host: string;
-  path: string;
-  fields: string[];
-  field_count: number;
-  render: boolean;
-  location: string | null;
-  stars_count: number;
-  forks_count: number;
-  requests_count: number;
-  page_url: string;
-  sample_url: string;
-  editor_url: string;
-}
-
-export interface TemplateCategory {
-  slug: string;
-  name: string;
-  group: string;
-  description: string;
-  templates_count: number;
-}
-
-export interface TemplateCatalogue {
-  categories: TemplateCategory[];
-  templates: TemplateEntry[];
-  /**
-   * How many templates match the query across all pages. Only a server that
-   * filters (url / q / page) sends it; an older one ignores those parameters
-   * and returns the most-used templates unfiltered, without these fields.
-   */
-  total?: number;
-  page?: number;
-  limit?: number;
-}
-
-/** GET /templates.json filters; all optional. */
-export interface TemplateQuery {
-  /** The templates built for this page (matched server-side). */
-  url?: string;
-  /** Text search over name, description, slug, host and handle. */
-  q?: string;
-  category?: string;
-  /** Page size, 1–200 (the server's maximum). */
-  limit?: number;
-  /** 1-based page number. */
-  page?: number;
-}
-
-/** The server's largest page (Api::TemplatesFeedController::MAX_LIMIT). */
-export const TEMPLATES_MAX_LIMIT = 200;
 
 export class UnblockingApiClient {
   /** Also the page cache's partition: callers never share cached pages. */
@@ -215,7 +158,7 @@ export class UnblockingApiClient {
     const isResult = typeof json === "object" && json !== null && "status" in json;
 
     // Bodies without a `status` are plain `{error}` envelopes from auth, credit,
-    // validation, template-lookup or concurrency gates — never a crawl result.
+    // validation or concurrency gates — never a crawl result.
     if (!isResult) {
       const msg = (json as { error?: string })?.error;
       switch (res.status) {
@@ -225,12 +168,6 @@ export class UnblockingApiClient {
           throw new UnblockingApiError(
             `${msg ?? "Out of credits"} (HTTP 402). Top up at https://unblockingapi.com/billing`,
             402,
-            json,
-          );
-        case 404:
-          throw new UnblockingApiError(
-            `${msg ?? "Unknown template"} (HTTP 404). Use find_templates to see what is available.`,
-            404,
             json,
           );
         case 422:
@@ -258,23 +195,6 @@ export class UnblockingApiClient {
 
     // 200 / 404 successes, plus 500 / 503 / 504 which carry a failed result body.
     return json as ApiResult;
-  }
-
-  /** GET /templates.json — public, no key required. Without a query: the most-used page of 200. */
-  async templates(query: TemplateQuery = {}): Promise<TemplateCatalogue> {
-    const search = new URLSearchParams();
-    for (const [key, value] of Object.entries({ limit: TEMPLATES_MAX_LIMIT, ...query })) {
-      if (value !== undefined && value !== "") search.set(key, String(value));
-    }
-    const res = await this.fetchWithTimeout(`${this.baseUrl}/templates.json?${search}`, {
-      method: "GET",
-      headers: { Accept: "application/json", "User-Agent": "unblockingapi-mcp" },
-    });
-    const json = await this.parseJson(res);
-    if (!res.ok) {
-      throw new UnblockingApiError(`Could not load the template catalogue (HTTP ${res.status}).`, res.status, json);
-    }
-    return json as TemplateCatalogue;
   }
 
   private async fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {

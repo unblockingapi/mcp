@@ -2,8 +2,8 @@
 
 Give Cursor's agent a real browser. Once connected it reads live documentation,
 changelogs and pages that block automated tools, renders JavaScript when a page
-needs it, and returns structured JSON for any site a published template covers —
-all through your own UnblockingAPI key.
+needs it, and returns structured JSON for popular sites UnblockingAPI keeps a
+parser for — all through your own UnblockingAPI key.
 
 **Before you start:** sign up at <https://unblockingapi.com>. New accounts get
 500 free credits once they confirm their email, no card required.
@@ -63,7 +63,7 @@ if you already have one.
 ```
 
 Cursor picks the file up immediately. Under *Settings → MCP* the server should
-show a green dot and three tools: `unblock_fetch`, `find_templates` and `get_build_guide`.
+show a green dot and two tools: `unblock_fetch` and `get_build_guide`.
 
 ### Option D — ask the agent
 
@@ -91,9 +91,9 @@ alwaysApply: true
 When you need the contents of a URL, use the `unblock_fetch` tool from the
 unblockingapi MCP server instead of the built-in web tool. Leave render unset:
 the API fetches plainly first and switches to a real browser when the site needs
-one. Before parsing a recognisable site by hand, call
-`find_templates` with the URL — if a template covers it, pass its reference as
-`unblock_fetch`'s template argument and you get structured JSON instead of HTML.
+one. When you need data from a recognisable site, pass `parse: true`: you get
+structured JSON when UnblockingAPI keeps a parser for it, and the page as usual
+(with `parse: "unavailable"`) when it does not.
 ```
 
 ---
@@ -104,8 +104,8 @@ Paste into the agent:
 
 > Use unblockingapi to get the Google results for "wikipedia" as structured data.
 
-The agent should call `find_templates`, find the Google search template, and
-come back with parsed results rather than HTML.
+The agent should call `unblock_fetch` with `parse: true` and come back with
+parsed results rather than HTML.
 
 ---
 
@@ -115,8 +115,7 @@ Ask naturally — the agent picks the tool:
 
 - *"Read the latest release notes at https://… and tell me if anything breaks our usage."*
 - *"Fetch this page from a US IP: https://…"* → `location: "us"`
-- *"Is there a template for this site?"* → `find_templates(url)`
-- *"Pull this listing as structured data"* → `find_templates`, then `unblock_fetch` with `template:`
+- *"Pull this listing as structured data"* → `unblock_fetch(url, parse: true)`
 
 Each successful fetch costs 1 credit; failures are free. Rendered fetches cost
 the same but take longer, which is why the agent tries plain first.

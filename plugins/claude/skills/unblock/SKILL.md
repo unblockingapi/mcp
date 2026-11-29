@@ -1,6 +1,6 @@
 ---
 name: unblock
-description: Use whenever you need to read a web page, URL, article, documentation page, search result, product page or any live website content. Fetches through UnblockingAPI (unblock_fetch, find_templates), letting the API pick a plain fetch or a real browser per site, and returning structured JSON when a template covers the site.
+description: Use whenever you need to read a web page, URL, article, documentation page, search result, product page or any live website content. Fetches through UnblockingAPI (unblock_fetch), letting the API pick a plain fetch or a real browser per site, and returning structured JSON (parse) for sites UnblockingAPI keeps a parser for.
 ---
 
 # Reading the web with UnblockingAPI
@@ -38,26 +38,19 @@ public pages that need JavaScript, refuse simple requests or depend on location.
 
 ## Structured JSON instead of HTML
 
-A template parses a specific site into named fields, so you get data instead of
-markup to sift through. The catalogue is open-ended and growing — search
-engines, marketplaces, property portals, company registries — and anyone can
-publish one.
+UnblockingAPI keeps parsers for popular sites (search engines, marketplaces, …)
+and coverage grows. When you want data from a recognisable site rather than
+text, pass `parse: true`:
 
-**Before you scrape a recognisable site by hand, check for a template:**
+- **A parser covers the URL:** the body is JSON (`response_format: "json"`),
+  and `api_name` names the parser.
+- **None does:** the metadata says `parse: "unavailable"` and the page comes
+  back as usual. Read it yourself (`select` and `format: "html"` help).
+- **The parser failed** (the site changed its markup): `parse_error: true`, and
+  the page comes back instead. Read it yourself.
 
-1. `find_templates(url: "<the url you are about to fetch>")` — returns any
-   template built for that site, with the fields it produces.
-2. If one matches: `unblock_fetch(url, template: "<reference>")` returns JSON.
-3. If none does: fetch normally and parse the HTML yourself. You can build a
-   template for the site at https://editor.unblockingapi.com so the next fetch
-   is structured.
-
-`find_templates` also takes `search` (free text) and `category`, and is free —
-it charges no credit, so checking costs you nothing but a moment.
-
-If a template's parser fails because the site changed, you get the raw HTML back
-with `parse_error: true` in the metadata rather than an error. Parse it yourself
-in that case.
+`parse` never changes how the page is fetched or what it costs, so there is no
+reason to check first: just ask.
 
 ## Getting the part you need
 
@@ -74,7 +67,7 @@ in that case.
 
 Writing code that calls UnblockingAPI (a rank tracker, an aggregator, a
 monitor, any script or backend) is a different job from reading pages here: use
-the `build-app` skill, with `templates` and `app-recipes` as needed. Apps call
+the `build-app` skill, with `app-recipes` as needed. Apps call
 the REST API directly with plain HTTP from server code.
 
 ## Reading the result

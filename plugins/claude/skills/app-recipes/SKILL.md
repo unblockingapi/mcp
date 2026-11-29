@@ -20,9 +20,10 @@ checker), take the nearest recipe: they share the same shape.
 
 ## The shape every recipe shares
 
-1. **Sources first.** For each site, look for a template (`find_templates` with
-   a real URL from that site, or the `templates` skill); fall back to parsing
-   HTML only when none fits.
+1. **Sources first.** Fetch one real URL from each site with `parse: true`.
+   JSON back means UnblockingAPI keeps a parser for it; `parse: "unavailable"`
+   means parse the HTML in code. Keep that HTML parser as the fallback for
+   `parse_error: true` too.
 2. **Store every check.** One table for what is watched, one for each check
    with a timestamp, so the app can show history and change.
 3. **Fetch on a schedule, in the background.** A scheduled job with a worker
@@ -32,5 +33,5 @@ checker), take the nearest recipe: they share the same shape.
    per day x 30 per month. Suggest the slowest schedule that still serves them.
 
 Start with a working fetch of one real URL from each source before building
-the rest. In this conversation, `unblock_fetch` with `template` set shows the
-exact JSON the app will receive.
+the rest. In this conversation, `unblock_fetch` with `parse: true` shows the
+exact JSON (or page) the app will receive.

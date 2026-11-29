@@ -104,7 +104,7 @@ try {
     const c = new Client({ name: "smoke-http-anon", version: "0.0.0" });
     await c.connect(new StreamableHTTPClientTransport(new URL(url)));
     const { tools } = await c.listTools();
-    check("keyless initialize + tools/list", tools.length === 3, tools.map((t) => t.name).sort().join(","));
+    check("keyless initialize + tools/list", tools.length === 2, tools.map((t) => t.name).sort().join(","));
     await c.close();
   }
 
@@ -114,11 +114,13 @@ try {
   // --- 2. MCP over HTTP with a key that the API will refuse ------------------
   {
     const c = await connect(key || REFUSED_KEY);
-    check("instructions over http", (c.getInstructions() ?? "").includes("find_templates"));
+    check("instructions over http", (c.getInstructions() ?? "").includes("parse: true") && !(c.getInstructions() ?? "").includes("find_templates"));
     const { tools } = await c.listTools();
-    check("tools over http", tools.map((t) => t.name).sort().join(",") === "find_templates,get_build_guide,unblock_fetch");
-    const t = await c.callTool({ name: "find_templates", arguments: { url: "https://www.google.com/search?q=x" } });
-    check("find_templates (keyless) over http", !t.isError && text(t).includes("kjellberg/google-search"), text(t).split("\n")[0]);
+    check("tools over http", tools.map((t) => t.name).sort().join(",") === "get_build_guide,unblock_fetch");
+    const props = tools.find((t) => t.name === "unblock_fetch")?.inputSchema.properties ?? {};
+    check("parse in unblock_fetch over http, template gone", props.parse?.type === "boolean" && !("template" in props), Object.keys(props).join(","));
+    const g = await c.callTool({ name: "get_build_guide", arguments: { topic: "api" } });
+    check("get_build_guide over http", !g.isError && text(g).includes("parse: true"), text(g).split("\n")[0]);
     if (!key) {
       const r = await c.callTool({ name: "unblock_fetch", arguments: { url: "https://example.com" } });
       check("bad key → 401 message", r.isError === true && text(r).includes("401"), text(r).slice(0, 80));

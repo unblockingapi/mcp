@@ -26,8 +26,7 @@ Read the response before retrying:
   not help.
 
 Each fetch with new options is a new request (1 credit if it succeeds). In an
-app, find the options that work for a site once and store them with the site,
-or put them in a template (templates carry their own wait settings).
+app, find the options that work for a site once and store them with the site.
 
 Parsing tips: the HTML is the rendered DOM. Custom elements often carry the data
 as attributes (reddit's `<shreddit-post post-title="…" score="…">`), so select

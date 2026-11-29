@@ -4,7 +4,7 @@ Official [Model Context Protocol](https://modelcontextprotocol.io) server and
 Claude Code plugin for [UnblockingAPI](https://unblockingapi.com). Gives AI
 apps (Claude, Cursor, VS Code, Lovable, Replit, …) a real browser behind
 rotating residential proxies: fetch bot-protected and JavaScript-heavy pages,
-and parse any site a published template covers into structured JSON.
+and get structured JSON for popular sites UnblockingAPI keeps a parser for.
 
 **Hosted at `https://mcp.unblockingapi.com/mcp`** — add it as a connector and
 sign in, no install. Or run it locally with `npx -y @unblockingapi/mcp`.
@@ -13,59 +13,50 @@ sign in, no install. Or run it locally with `npx -y @unblockingapi/mcp`.
 
 | Tool | What it does | Cost |
 | --- | --- | --- |
-| `unblock_fetch` | Fetch public web pages that block simple requests, and get clean Markdown or HTML back. Picks plain HTTP or a real browser per site by itself; pass `template` to get structured JSON instead. Optionally narrowed with a CSS `select`. | 1 credit per success; re-reading the same fetch is free |
-| `find_templates` | Find a template that parses a site into JSON — by the URL you are about to fetch, by keyword, or by category — with its output shape. | free |
-| `get_build_guide` | Guides for building apps on the REST API with plain HTTP: API reference, getting complete pages, templates, and recipes (rank tracker, listings aggregator, price monitor). | free |
+| `unblock_fetch` | Fetch public web pages that block simple requests, and get clean Markdown or HTML back. Picks plain HTTP or a real browser per site by itself; pass `parse: true` to get structured JSON for popular sites. Optionally narrowed with a CSS `select`. | 1 credit per success; re-reading the same fetch is free |
+| `get_build_guide` | Guides for building apps on the REST API with plain HTTP: API reference, structured data with `parse`, getting complete pages, and recipes (rank tracker, listings aggregator, price monitor). | free |
 
 Failed requests are free. The server's instructions, tool descriptions and the
 notes in each response steer the agent: let the API choose plain fetch or
-browser, check for a template before parsing a known site, scroll or wait when
-content is missing, and read the build guide before writing code that calls the API.
+browser, ask for `parse: true` when it wants data from a known site, scroll or
+wait when content is missing, and read the build guide before writing code that
+calls the API.
 
-### Templates
+### Structured data
 
-A template turns a page into named fields instead of markup. The catalogue is
-open-ended — search engines, marketplaces, property portals, company registries
-— and anyone can publish one from the [editor](https://editor.unblockingapi.com).
-There is no special handling for any particular site: every template, official
-or community, is reached the same way.
+UnblockingAPI keeps parsers for popular sites (search engines, marketplaces, …)
+and coverage grows. Pass `parse: true` and the result is JSON whenever one covers
+the URL; there is nothing to look up first.
 
 ```
-find_templates(url: "https://www.google.com/search?q=…")   → kjellberg/google-search
-unblock_fetch(url: "…", template: "kjellberg/google-search") → { query, results, related_searches }
+unblock_fetch(url: "https://www.google.com/search?q=…", parse: true) → JSON results
+unblock_fetch(url: "https://some-small-shop.example/", parse: true)  → the page, with parse: "unavailable"
 ```
 
-`find_templates` asks the API, which matches the URL against every published
-template's host, path and required query parameters the same way the template
-library does (`*` is one path segment, `**` any deeper path, hosts exact unless
-the pattern says `*.` or `.*`), so a match is found however large the
-catalogue grows. More results than fit come back with a `page` to ask for next.
-
-If a parser fails because the site changed, you get raw HTML back with
-`parse_error: true` rather than an error.
+When no parser covers the URL, the page comes back as usual with
+`parse: "unavailable"` in the metadata; when a parser fails because the site
+changed, the page comes back with `parse_error: true` rather than an error.
+`parse` never changes how the page is fetched or what it costs.
 
 ### API endpoints behind the tools
 
 | Tool | Calls | Key |
 | --- | --- | --- |
-| `unblock_fetch` | `POST https://api.unblockingapi.com/unblock` (JSON body; `template` selects a template) | `X-Api-Key` |
-| `find_templates` | `GET https://api.unblockingapi.com/templates.json?url=…&q=…&category=…&limit=…&page=…` (the public catalogue, searched server-side; answers cached for 5 minutes), plus `GET https://app.unblockingapi.com/public/v1/templates/<handle>/<slug>` for the output shape when three or fewer match | none |
+| `unblock_fetch` | `POST https://api.unblockingapi.com/unblock` (JSON body; `parse: true` asks for structured data) | `X-Api-Key` |
 | `get_build_guide` | nothing: the guides ship in the package (`guides/`) | none |
-
-Templates are not endpoints of their own: there is no `/api/google-search` or
-`/api/<template>`, only `/unblock` with `template` set.
 
 ### Removed tools
 
 Older versions, and listings copied from them, mention tools that no longer
-exist:
+exist. Installs of those versions keep working.
 
 | Old tool | Removed in | Use instead |
 | --- | --- | --- |
-| `google_search` | 0.4.0 | `find_templates(url: "https://www.google.com/search?q=…")`, then `unblock_fetch(url, template: "kjellberg/google-search")` |
-| `list_templates` | 0.4.0 | `find_templates` (now also takes `url`) |
-| `idealista_property` | 0.3.0 | `find_templates(url)` for the Idealista page, then `unblock_fetch` with the template it returns |
-| `ahrefs_website_authority` | before 0.2.0 (never on npm) | `find_templates(url: "https://ahrefs.com/website-authority-checker/?input=example.com")` |
+| `find_templates` (and `unblock_fetch`'s `template` argument) | 0.10.0 | `unblock_fetch(url, parse: true)` |
+| `google_search` | 0.4.0 | `unblock_fetch(url: "https://www.google.com/search?q=…", parse: true)` |
+| `list_templates` | 0.4.0 | `unblock_fetch(url, parse: true)` |
+| `idealista_property` | 0.3.0 | `unblock_fetch(url, parse: true)` |
+| `ahrefs_website_authority` | before 0.2.0 (never on npm) | `unblock_fetch(url)` |
 
 ## Setup
 
@@ -132,7 +123,7 @@ with `"type": "http"`.) Agent frameworks: see
 ### Claude Code plugin
 
 The plugin connects Claude Code to the hosted server, signed in with your
-account, and adds a skill for the fetch and template workflow. In Claude Code:
+account, and adds skills for reading pages and building on the API. In Claude Code:
 
 ```
 /plugin marketplace add unblockingapi/mcp
@@ -195,9 +186,8 @@ Once connected, ask your agent things like:
 - *"Read https://example.com/pricing and summarise the plans."*
   → `unblock_fetch(url)` — the API renders it in a browser if the site needs one
 - *"Get the Google results for 'wikipedia' as JSON."*
-  → `find_templates(url)` → `unblock_fetch(url, template: "kjellberg/google-search")`
-- *"Is there a template for this site?"* → `find_templates(url)`
-- *"What can this parse into JSON?"* → `find_templates(category: "real-estate")`
+  → `unblock_fetch(url: "https://www.google.com/search?q=wikipedia", parse: true)`
+- *"Pull this listing as structured data."* → `unblock_fetch(url, parse: true)`
 
 ### `unblock_fetch` parameters
 
@@ -214,17 +204,17 @@ Once connected, ask your agent things like:
 | `wait_rules` | array | Implies a browser. `[{if: "#consent", then: "#results"}]` — first visible `if` wins and its `then` replaces `wait_for`. |
 | `detect_ms` | 0–25000 | Implies a browser. How long to probe `wait_rules` (default 800). |
 | `max_age` | 0–300 | Accept a cached copy this many seconds old. Hits return in ms and carry `cached: true`. |
-| `template` | string | Parse with a published template (`handle/name`, or `handle/name@3` to pin a version) and return JSON. Forces that template's fetch settings. Find one with `find_templates`. |
-| `format` | `markdown` \| `html` | How the page comes back (default `markdown`: a fraction of the size). Template results are always JSON. |
+| `parse` | boolean | Structured JSON when UnblockingAPI keeps a parser for the site; otherwise the page as usual with `parse: "unavailable"`. Never changes the fetch or its cost. |
+| `format` | `markdown` \| `html` | How the page comes back (default `markdown`: a fraction of the size). A parse result is always JSON. |
 | `select` | string | CSS selector: return only the matching elements, in `format`. |
 | `fresh` | boolean | Fetch again even if this exact fetch was made in the last 10 minutes. By default that copy is reused — so re-reading it with another `select` or `format` costs nothing. |
-| `max_chars` | integer | Cap on returned body (default 120000), after `format`/`select`. Longer bodies are cut with a note. |
+| `max_chars` | integer | Cap on returned body (default 80000, max 140000), after `format`/`select`. Longer bodies are cut with a note. |
 
 Responses start with a JSON metadata block (`job_id`, `status`, `http_response_code`,
-`response_time_ms`, `render`, `render_reason`, `readiness`, `template_version`, `location`, `cached`, `parse_error`, `truncated`, …),
+`response_time_ms`, `render`, `render_reason`, `readiness`, `location`, `cached`, `api_name`, `parse`, `parse_error`, `truncated`, …),
 then notes on what to try next (scroll for more, a narrower `select`, …), then `---`
 and the Markdown, HTML or JSON body. API errors (bad key, out of credits,
-unknown template, invalid params, concurrency limit) come back as clear tool errors.
+invalid params, concurrency limit) come back as clear tool errors.
 
 Full API reference: <https://unblockingapi.com/docs>.
 

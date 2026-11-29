@@ -22,6 +22,7 @@ import type { ApiResult } from "./client.js";
 export type BodyFormat = "markdown" | "html";
 
 const turndown = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced", bulletListMarker: "-" });
+// "template" here is the HTML <template> element (inert markup), not anything of the API's.
 turndown.remove(["script", "style", "noscript", "iframe", "template", "svg" as keyof HTMLElementTagNameMap]);
 
 export function toMarkdown(html: string): string {
@@ -81,8 +82,15 @@ export class PageCache {
     private readonly maxBytes = 64 * 1024 * 1024,
   ) {}
 
+  /**
+   * Everything that changes what the API returns is in `fetchParams` (`parse`
+   * included: it turns the page into JSON), and nothing that only changes the
+   * reading of it (format, select, max_chars). Top-level keys are sorted so the
+   * order a client sent them in does not matter.
+   */
   static key(apiKey: string, fetchParams: object): string {
-    return createHash("sha256").update(apiKey).update("\0").update(JSON.stringify(fetchParams)).digest("hex");
+    const sorted = Object.fromEntries(Object.entries(fetchParams).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+    return createHash("sha256").update(apiKey).update("\0").update(JSON.stringify(sorted)).digest("hex");
   }
 
   get(key: string, now = Date.now()): { result: ApiResult; ageMs: number } | undefined {

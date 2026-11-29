@@ -11,7 +11,7 @@ meta:
     - remote
 about:
   title: UnblockingAPI (Remote)
-  description: Read any web page through a real browser and rotating residential proxies, as Markdown or as JSON from a published template.
+  description: Read any web page through a real browser and rotating residential proxies, as Markdown, or as structured JSON for popular sites.
   icon: https://avatars.githubusercontent.com/u/266298032?s=200&v=4
 remote:
   transport_type: streamable-http

@@ -1,7 +1,7 @@
 # UnblockingAPI for Cursor
 
 Fetch public web pages that block simple requests, and get clean Markdown, HTML
-or template JSON back.
+or structured JSON back.
 
 This plugin adds UnblockingAPI's hosted MCP server to Cursor, plus an optional
 rule that tells the agent when to use it. You need an UnblockingAPI account:
@@ -11,15 +11,14 @@ sign up at <https://unblockingapi.com> (500 free credits once you confirm your e
 
 | Tool | What it does | Cost |
 | --- | --- | --- |
-| `unblock_fetch` | Fetch a URL and get Markdown (default) or HTML (`format: "html"`), optionally narrowed with a CSS `select`. Pass `template` to get structured JSON. | 1 credit per successful fetch; failures are free |
-| `find_templates` | Find a template that turns a site into JSON, by URL, keyword or category. | free |
+| `unblock_fetch` | Fetch a URL and get Markdown (default) or HTML (`format: "html"`), optionally narrowed with a CSS `select`. Pass `parse: true` for structured JSON on sites UnblockingAPI keeps a parser for. | 1 credit per successful fetch; failures are free |
 | `get_build_guide` | Guides for building apps on the UnblockingAPI REST API. | free |
 
-All three tools are read-only.
+Both tools are read-only.
 
 The rule `rules/unblockingapi.mdc` is not always applied: the agent picks it up
 when it needs a page its own web tool can't read, or structured data from a
-site a template covers.
+well-known site.
 
 ## Setup
 
@@ -66,8 +65,8 @@ The same server runs locally over stdio with `npx` (Node.js 18+):
 
 > Use unblockingapi to get the Google results for "wikipedia" as structured data.
 
-The agent should call `find_templates`, find the Google search template, and
-return parsed results.
+The agent should call `unblock_fetch` with `parse: true` and return parsed
+results.
 
 ## Links
 

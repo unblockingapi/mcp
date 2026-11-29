@@ -1,8 +1,8 @@
 # Building on UnblockingAPI: the REST API
 
 UnblockingAPI fetches any public web page through rotating residential proxies,
-switching to a real browser when the site needs one, and can parse the page into
-JSON with a template. Apps call it over plain HTTPS with the language's own HTTP
+switching to a real browser when the site needs one, and returns structured
+JSON for sites it keeps a parser for (`parse: true`). Apps call it over plain HTTPS with the language's own HTTP
 client (`fetch` in JavaScript/TypeScript, `urllib`/`httpx` in Python, …). No SDK
 is needed.
 
@@ -19,7 +19,7 @@ same names as query parameters).
 | Body field | What it does |
 | --- | --- |
 | `url` (required) | The page. http(s), not a media/binary file. |
-| `template` | `handle/name` (optionally `@version`): return JSON parsed by that template instead of HTML. |
+| `parse` | `true`: return structured JSON when UnblockingAPI keeps a parser for the URL's site, the page otherwise. See "Structured data" below. |
 | `location` | 2-letter country to fetch from (`us`, `gb`, `de`, `se`, `es`, …). |
 | `render` | Omit it: the API fetches plainly first and uses a browser when the page is blocked or empty (learned per site). `true` always renders, `false` never. |
 | `wait_for`, `wait_state`, `settle_ms`, `scroll_steps` (0-10), `wait_min_ms`, `wait_rules`, `detect_ms` | Browser waits, for pages that load content late. See the `fetch-tuning` guide. Any of these implies a render. |
@@ -75,8 +75,7 @@ def unblock(url, api_key, **options):
 
 - `response` is cleaned HTML (scripts, styles, SVGs and cookie banners stripped)
   when `response_format` is `"html"`, and the parsed object when it is `"json"`
-  (a template). `api_name` / `template_version` say which template answered;
-  `parse_error: true` means the template failed and HTML came back instead.
+  (`parse: true` on a site with a parser; see below).
 - `http_response_code` is the target's own status. A target 404 is a success.
 
 ## Status codes
@@ -143,12 +142,34 @@ or a public repo.
 - **Cron / workers**: Supabase scheduled functions, Vercel Cron, Replit Scheduled
   Deployments, GitHub Actions, or a plain cron job.
 
-## Templates
+## Structured data (`parse: true`)
 
-`GET https://api.unblockingapi.com/templates.json?limit=200` (no key) lists
-published templates with the `host`/`path` each covers and its `fields`. Pass a
-template's `reference` as `template` to get JSON. See the `templates` guide for
-output shapes and building your own.
+UnblockingAPI keeps parsers for popular sites (search engines, marketplaces, …)
+and coverage grows. Add `parse: true` to a request and you get JSON whenever one
+covers the URL; there is nothing to look up or name first. It never changes how
+the page is fetched or what it costs (1 credit per success, failures free), and
+the mode stays automatic. Three outcomes, all `status: "succeeded"`:
+
+| The response has | Meaning | What to do |
+| --- | --- | --- |
+| `response_format: "json"` | A parser covered the page. `response` is the object; `api_name` names the parser and `template_version` its version. | Use the fields. |
+| `"parse": "unavailable"` | No parser covers this URL (yet). `response` is the page as usual. | Parse the HTML yourself. |
+| `parse_error: true` | The parser failed on this page (the site changed its markup). `response` is the page. | Parse the HTML yourself, or keep the last good data and retry later. |
+
+```js
+const page = await unblock(url, { parse: true }, apiKey);
+if (page.response_format === "json") {
+  save(page.response);               // the parsed object
+} else {
+  save(parseHtml(page.response));    // parse unavailable or parse_error: your own parser
+}
+```
+
+Write your types from a real response (fetch one URL with `parse: true` and
+look at it) rather than a guess, and keep an HTML fallback for every source:
+a site can change its markup at any time. For your own parser,
+use cheerio or linkedom in JavaScript, BeautifulSoup or selectolax in Python,
+selecting the repeated item element. Never write a page into a JSON column.
 
 ## Be a good citizen
 
