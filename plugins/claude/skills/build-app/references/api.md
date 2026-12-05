@@ -1,8 +1,9 @@
 # Building on UnblockingAPI: the REST API
 
 UnblockingAPI fetches any public web page through rotating residential proxies,
-switching to a real browser when the site needs one, and returns structured
-JSON for sites it keeps a parser for (`parse: true`). Apps call it over plain HTTPS with the language's own HTTP
+switching to a real browser when the site needs one, and returns the page as
+cleaned HTML. Your app extracts the fields it needs from that HTML. Apps call it
+over plain HTTPS with the language's own HTTP
 client (`fetch` in JavaScript/TypeScript, `urllib`/`httpx` in Python, …). No SDK
 is needed.
 
@@ -19,10 +20,9 @@ same names as query parameters).
 | Body field | What it does |
 | --- | --- |
 | `url` (required) | The page. http(s), not a media/binary file. |
-| `parse` | `true`: return structured JSON when UnblockingAPI keeps a parser for the URL's site, the page otherwise. See "Structured data" below. |
 | `location` | 2-letter country to fetch from (`us`, `gb`, `de`, `se`, `es`, …). |
-| `render` | Omit it: the API fetches plainly first and uses a browser when the page is blocked or empty (learned per site). `true` always renders, `false` never. |
-| `wait_for`, `wait_state`, `settle_ms`, `scroll_steps` (0-10), `wait_min_ms`, `wait_rules`, `detect_ms` | Browser waits, for pages that load content late. See the `fetch-tuning` guide. Any of these implies a render. |
+| `render` | Omit it: the API fetches plainly first and uses a browser when the page is blocked or empty (learned per site). `true` always uses a browser. `false` never does: use it only to cap the cost. |
+| `wait_for`, `wait_state`, `settle_ms`, `scroll_steps` (0-10), `wait_min_ms`, `wait_rules`, `detect_ms` | Browser waits, for pages that load content late. See the `fetch-tuning` guide. Any of these uses a browser (25 credits). |
 | `max_age` | Accept a cached copy of the same request up to N seconds old (0-300). |
 
 ```js
@@ -69,14 +69,17 @@ def unblock(url, api_key, **options):
   "location": "us",
   "response_format": "html",
   "response": "<html>…</html>",
-  "readiness": { "status": "satisfied", "waited_ms": 1200, "scroll_steps": 0 }
+  "readiness": { "status": "satisfied", "waited_ms": 1200, "scroll_steps": 0 },
+  "credits_used": 25
 }
 ```
 
 - `response` is cleaned HTML (scripts, styles, SVGs and cookie banners stripped)
-  when `response_format` is `"html"`, and the parsed object when it is `"json"`
-  (`parse: true` on a site with a parser; see below).
+  when `response_format` is `"html"`. When the URL itself answers JSON (an API
+  endpoint), `response_format` is `"json"` and `response` is that JSON.
 - `http_response_code` is the target's own status. A target 404 is a success.
+- `credits_used` is what the request cost (0 on a failure); the same number is
+  in the `X-Credits-Used` header.
 
 ## Status codes
 
@@ -84,14 +87,41 @@ def unblock(url, api_key, **options):
 | --- | --- | --- |
 | 200 / 404 | Fetched (`status: "succeeded"`). | Use `response`. |
 | 401 | Missing or wrong key. | Check the secret. |
-| 402 | Out of credits. | Top up at unblockingapi.com/billing; stop the job. |
+| 402 | No active plan, or out of credits for this billing month (`error` says which). | Stop the job. Subscribe, upgrade or renew early at app.unblockingapi.com/billing. Only a 402 whose `error` says the account or its credits are "still provisioning" is temporary: retry it after a few seconds. |
 | 422 | Invalid parameters (`error` says which). | Fix the request. |
-| 429 | Too many requests in flight for this key (25 per account). | Limit parallelism; retry after one finishes. |
+| 429 | Your plan's concurrent requests are all in flight, or its browser capacity is busy. | Limit parallelism; retry with backoff after one finishes. |
 | 500 | The target blocked or failed (`http_response_code` has its status). | Retry later, maybe with `location`. Free. |
 | 503 | Temporarily no capacity. | Retry after a few seconds. |
 | 504 | Timed out. | Retry; lower waits. |
 
-Failures cost nothing; every success costs 1 credit (cache hits too).
+## Credits
+
+UnblockingAPI is a monthly plan (from $19 for 82,500 credits; plans at
+app.unblockingapi.com/billing). Credits last one billing month. Each successful
+request (200 or a target 404) costs, by what actually ran:
+
+| | Credits |
+| --- | --- |
+| Non-rendered: no browser was needed | 1 |
+| Rendered: a browser ran (the page is built by JavaScript or sits behind bot detection) | 25 |
+
+- Every request includes stealth and premium proxies; the country (`location`) never changes the price.
+- A `max_age` cache hit costs 1.
+- Failures (500/503/504, and every refused request) cost nothing.
+- Leave `render` unset: the API opens a browser only when the page needs one.
+  Read `credits_used` on a few results to price a job before scaling it.
+- `render: true` and any wait or scroll option always use a browser: 25.
+- `render: false` never opens a browser, so it caps the cost. A page that needs
+  one then fails (free) or comes back as served, without its JavaScript content
+  (1 credit).
+
+| Plan | Price a month | Credits | Non-rendered requests | or rendered requests | Concurrent requests |
+| --- | --- | --- | --- | --- | --- |
+| Hobby | $19 | 82,500 | 82,500 | 3,300 | 25 |
+| Starter | $49 | 275,000 | 275,000 | 11,000 | 50 |
+| Pro | $99 | 1,100,000 | 1,100,000 | 44,000 | 100 |
+
+`GET https://api.unblockingapi.com/pricing.json` (no key) has the current plans.
 
 ## Timeouts and concurrency
 
@@ -100,8 +130,11 @@ Failures cost nothing; every success costs 1 credit (cache hits too).
   HTTP timeout to 180 s, and don't call the API inside a request handler that a
   platform kills after 10-30 s: run it in a background job, queue or cron, and
   store the results.
-- Every account can have 25 requests in flight (more on request). Process
-  lists with a small worker pool (3-5) and retry 429 and 503 with backoff.
+- How many requests can be in flight depends on the plan (25 on Hobby, more on
+  larger plans; `GET https://api.unblockingapi.com/me` with the key is free and
+  returns `plan`, `subscribed`, `credits` and `concurrent_requests`). Browser-rendered
+  requests run at about a tenth of that, depending on capacity. Process lists
+  with a small worker pool (3-5) and retry 429 and 503 with backoff.
 
 ## Getting a key for an agent (device sign-in)
 
@@ -114,8 +147,8 @@ person's API key, used as `X-Api-Key` like any other.
    (keep it secret), `user_code` (like `BCDF-GHJK`), `verification_uri_complete`,
    `expires_in` (600) and `interval` (5).
 2. Show the person the link and the code. They open it, sign in or create an
-   account (new accounts get 500 free credits once they confirm their email),
-   check the code matches and approve.
+   account, check the code matches and approve. (Fetching needs a monthly plan:
+   app.unblockingapi.com/billing.)
 3. Every `interval` seconds, `POST https://app.unblockingapi.com/device/token`
    with `{"device_code": "..."}`. Until they approve the answer is HTTP 400 with
    `error`: `authorization_pending` (keep polling), `slow_down` (wait 5 s more),
@@ -142,34 +175,33 @@ or a public repo.
 - **Cron / workers**: Supabase scheduled functions, Vercel Cron, Replit Scheduled
   Deployments, GitHub Actions, or a plain cron job.
 
-## Structured data (`parse: true`)
+## Extracting data from the page
 
-UnblockingAPI keeps parsers for popular sites (search engines, marketplaces, …)
-and coverage grows. Add `parse: true` to a request and you get JSON whenever one
-covers the URL; there is nothing to look up or name first. It never changes how
-the page is fetched or what it costs (1 credit per success, failures free), and
-the mode stays automatic. Three outcomes, all `status: "succeeded"`:
-
-| The response has | Meaning | What to do |
-| --- | --- | --- |
-| `response_format: "json"` | A parser covered the page. `response` is the object; `api_name` names the parser and `template_version` its version. | Use the fields. |
-| `"parse": "unavailable"` | No parser covers this URL (yet). `response` is the page as usual. | Parse the HTML yourself. |
-| `parse_error: true` | The parser failed on this page (the site changed its markup). `response` is the page. | Parse the HTML yourself, or keep the last good data and retry later. |
+The API returns the page; your code picks out the fields. Use an HTML parser
+with CSS selectors (cheerio or linkedom in JavaScript, BeautifulSoup or
+selectolax in Python): select the repeated item element, then read each field
+inside it.
 
 ```js
-const page = await unblock(url, { parse: true }, apiKey);
-if (page.response_format === "json") {
-  save(page.response);               // the parsed object
-} else {
-  save(parseHtml(page.response));    // parse unavailable or parse_error: your own parser
-}
+import * as cheerio from "cheerio";
+
+const page = await unblock(url, {}, apiKey);
+const $ = cheerio.load(page.response);
+const items = $(".product-card").map((_, el) => ({
+  title: $(el).find("h2").text().trim(),
+  price: $(el).find("[data-price]").attr("data-price"),
+  url: new URL($(el).find("a").attr("href"), page.url).href,
+})).get();
 ```
 
-Write your types from a real response (fetch one URL with `parse: true` and
-look at it) rather than a guess, and keep an HTML fallback for every source:
-a site can change its markup at any time. For your own parser,
-use cheerio or linkedom in JavaScript, BeautifulSoup or selectolax in Python,
-selecting the repeated item element. Never write a page into a JSON column.
+- Find the selectors on a real response, not a guess: fetch one URL, look at
+  the HTML and write the selectors and your types from it. Scripts and styles
+  are stripped, so read data from the markup, not from embedded script JSON.
+- Prefer stable hooks: `data-*` attributes, `itemprop`, ids and link patterns
+  outlast generated class names.
+- A site can change its markup at any time. When a required field comes back
+  empty, keep the last good data, log it and retry later instead of saving blanks.
+- Store the fields, not the page: never write a whole page into a JSON column.
 
 ## Be a good citizen
 

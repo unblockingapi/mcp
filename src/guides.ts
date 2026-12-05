@@ -8,7 +8,7 @@
 import { readFile } from "node:fs/promises";
 
 export const GUIDE_TOPICS = [
-  { topic: "api", summary: "the REST API for apps: request, response, structured data with parse: true, errors, timeouts, keeping the key server-side." },
+  { topic: "api", summary: "the REST API for apps: request, response, extracting data from the page, errors, timeouts, keeping the key server-side." },
   { topic: "fetch-tuning", summary: "getting complete pages: scrolling, waiting for content, consent walls, locations." },
   { topic: "rank-tracker", summary: "recipe: a Google rank tracker for keywords and domains." },
   { topic: "listings-aggregator", summary: "recipe: one page that aggregates listings (e.g. properties) from several sites." },

@@ -3,8 +3,8 @@
 Official [Model Context Protocol](https://modelcontextprotocol.io) server and
 Claude Code plugin for [UnblockingAPI](https://unblockingapi.com). Gives AI
 apps (Claude, Cursor, VS Code, Lovable, Replit, …) a real browser behind
-rotating residential proxies: fetch bot-protected and JavaScript-heavy pages,
-and get structured JSON for popular sites UnblockingAPI keeps a parser for.
+rotating residential proxies: fetch bot-protected and JavaScript-heavy pages
+and get them back as clean Markdown or HTML.
 
 **Hosted at `https://mcp.unblockingapi.com/mcp`** — add it as a connector and
 sign in, no install. Or run it locally with `npx -y @unblockingapi/mcp`.
@@ -13,36 +13,35 @@ sign in, no install. Or run it locally with `npx -y @unblockingapi/mcp`.
 
 | Tool | What it does | Cost |
 | --- | --- | --- |
-| `unblock_fetch` | Fetch public web pages that block simple requests, and get clean Markdown or HTML back. Picks plain HTTP or a real browser per site by itself; pass `parse: true` to get structured JSON for popular sites. Optionally narrowed with a CSS `select`. | 1 credit per success; re-reading the same fetch is free |
-| `get_build_guide` | Guides for building apps on the REST API with plain HTTP: API reference, structured data with `parse`, getting complete pages, and recipes (rank tracker, listings aggregator, price monitor). | free |
+| `unblock_fetch` | Fetch public web pages that block simple requests, and get clean Markdown or HTML back. Picks plain HTTP or a real browser per site by itself. Optionally narrowed with a CSS `select`. | 1 credit when no browser was needed (non-rendered), 25 when a browser ran (rendered) ([Credits](#credits)); re-reading the same fetch is free |
+| `get_build_guide` | Guides for building apps on the REST API with plain HTTP: API reference, extracting data from pages, getting complete pages, and recipes (rank tracker, listings aggregator, price monitor). | free |
 
 Failed requests are free. The server's instructions, tool descriptions and the
 notes in each response steer the agent: let the API choose plain fetch or
-browser, ask for `parse: true` when it wants data from a known site, scroll or
+browser, read the data it needs from the page, scroll or
 wait when content is missing, and read the build guide before writing code that
 calls the API.
 
-### Structured data
+### Getting data out of a page
 
-UnblockingAPI keeps parsers for popular sites (search engines, marketplaces, …)
-and coverage grows. Pass `parse: true` and the result is JSON whenever one covers
-the URL; there is nothing to look up first.
+A fetch returns the page; the agent (or your app) reads the fields it needs.
+Markdown is enough for most pages. For a long list, ask for `format: "html"`
+with `select` on the repeating item, so only those elements come back:
 
 ```
-unblock_fetch(url: "https://www.google.com/search?q=…", parse: true) → JSON results
-unblock_fetch(url: "https://some-small-shop.example/", parse: true)  → the page, with parse: "unavailable"
+unblock_fetch(url: "https://www.google.com/search?q=…")                         → the results as Markdown
+unblock_fetch(url: "https://shop.example/c/shoes", format: "html", select: ".product-card") → only the product cards
 ```
 
-When no parser covers the URL, the page comes back as usual with
-`parse: "unavailable"` in the metadata; when a parser fails because the site
-changed, the page comes back with `parse_error: true` rather than an error.
-`parse` never changes how the page is fetched or what it costs.
+Re-reading the same fetch with another `select` or `format` within 10 minutes
+is free.
 
 ### API endpoints behind the tools
 
 | Tool | Calls | Key |
 | --- | --- | --- |
-| `unblock_fetch` | `POST https://api.unblockingapi.com/unblock` (JSON body; `parse: true` asks for structured data) | `X-Api-Key` |
+| `unblock_fetch` | `POST https://api.unblockingapi.com/unblock` (JSON body) | `X-Api-Key` |
+| (first tool call per key) | `GET https://api.unblockingapi.com/me` (free): warns when the account has no active plan | `X-Api-Key` |
 | `get_build_guide` | nothing: the guides ship in the package (`guides/`) | none |
 
 ### Removed tools
@@ -52,16 +51,17 @@ exist. Installs of those versions keep working.
 
 | Old tool | Removed in | Use instead |
 | --- | --- | --- |
-| `find_templates` (and `unblock_fetch`'s `template` argument) | 0.10.0 | `unblock_fetch(url, parse: true)` |
-| `google_search` | 0.4.0 | `unblock_fetch(url: "https://www.google.com/search?q=…", parse: true)` |
-| `list_templates` | 0.4.0 | `unblock_fetch(url, parse: true)` |
-| `idealista_property` | 0.3.0 | `unblock_fetch(url, parse: true)` |
+| `find_templates` (and `unblock_fetch`'s `template` argument) | 0.10.0 | `unblock_fetch(url)`, and read the data from the page |
+| `google_search` | 0.4.0 | `unblock_fetch(url: "https://www.google.com/search?q=…")` |
+| `list_templates` | 0.4.0 | `unblock_fetch(url)` |
+| `idealista_property` | 0.3.0 | `unblock_fetch(url)` |
 | `ahrefs_website_authority` | before 0.2.0 (never on npm) | `unblock_fetch(url)` |
 
 ## Setup
 
-You need an UnblockingAPI account — sign up at <https://unblockingapi.com> (500
-free credits once you confirm your email, no card). Then pick one:
+You need an UnblockingAPI account with a monthly plan — sign up at
+<https://unblockingapi.com> and subscribe at <https://app.unblockingapi.com/billing>
+(from $19 for 82,500 credits). Then pick one:
 
 1. **[Hosted server](#hosted-server)** — paste one URL into your app and sign in.
    Nothing to install, no key to copy. Recommended for most apps.
@@ -185,16 +185,16 @@ Once connected, ask your agent things like:
 
 - *"Read https://example.com/pricing and summarise the plans."*
   → `unblock_fetch(url)` — the API renders it in a browser if the site needs one
-- *"Get the Google results for 'wikipedia' as JSON."*
-  → `unblock_fetch(url: "https://www.google.com/search?q=wikipedia", parse: true)`
-- *"Pull this listing as structured data."* → `unblock_fetch(url, parse: true)`
+- *"What are the top Google results for 'wikipedia'?"*
+  → `unblock_fetch(url: "https://www.google.com/search?q=wikipedia")`
+- *"Pull the price, title and stock from this listing."* → `unblock_fetch(url)`, then the agent reads the fields
 
 ### `unblock_fetch` parameters
 
 | Param | Type | Notes |
 | --- | --- | --- |
 | `url` | string, required | http(s) only; media/binary files are rejected. |
-| `render` | boolean | Omit to let the API decide (plain first, browser when blocked or a JS shell; learned per site). `true` always renders, `false` never. |
+| `render` | boolean | Omit to let the API decide (plain first, browser when blocked or a JS shell; learned per site). `true` always uses a browser; `false` never does, which caps the cost. |
 | `location` | string | 2-letter country code for the proxy (`us`, `gb`, `de`, …). An unsupported one is refused with the list. |
 | `wait_for` | string | Implies a browser. `stable` (default), `domcontentloaded`, `networkidle`, or a CSS selector to wait for. |
 | `wait_state` | enum | With a selector `wait_for`: `visible` (default), `nonempty`, `hidden`, `stable`. |
@@ -204,17 +204,29 @@ Once connected, ask your agent things like:
 | `wait_rules` | array | Implies a browser. `[{if: "#consent", then: "#results"}]` — first visible `if` wins and its `then` replaces `wait_for`. |
 | `detect_ms` | 0–25000 | Implies a browser. How long to probe `wait_rules` (default 800). |
 | `max_age` | 0–300 | Accept a cached copy this many seconds old. Hits return in ms and carry `cached: true`. |
-| `parse` | boolean | Structured JSON when UnblockingAPI keeps a parser for the site; otherwise the page as usual with `parse: "unavailable"`. Never changes the fetch or its cost. |
-| `format` | `markdown` \| `html` | How the page comes back (default `markdown`: a fraction of the size). A parse result is always JSON. |
+| `format` | `markdown` \| `html` | How the page comes back (default `markdown`: a fraction of the size). |
 | `select` | string | CSS selector: return only the matching elements, in `format`. |
 | `fresh` | boolean | Fetch again even if this exact fetch was made in the last 10 minutes. By default that copy is reused — so re-reading it with another `select` or `format` costs nothing. |
 | `max_chars` | integer | Cap on returned body (default 80000, max 140000), after `format`/`select`. Longer bodies are cut with a note. |
 
 Responses start with a JSON metadata block (`job_id`, `status`, `http_response_code`,
-`response_time_ms`, `render`, `render_reason`, `readiness`, `location`, `cached`, `api_name`, `parse`, `parse_error`, `truncated`, …),
+`response_time_ms`, `render`, `render_reason`, `readiness`, `location`, `cached`, `credits_used`, `truncated`, …),
 then notes on what to try next (scroll for more, a narrower `select`, …), then `---`
-and the Markdown, HTML or JSON body. API errors (bad key, out of credits,
-invalid params, concurrency limit) come back as clear tool errors.
+and the Markdown or HTML body. API errors (bad key, no active plan or out
+of credits, invalid params, concurrency limit) come back as clear tool errors.
+When the account has no active plan, the first tool call says so before its
+result (checked once an hour per API key).
+
+### Credits
+
+A successful fetch costs 1 credit when no browser was needed (non-rendered) and 25 when
+a browser ran (rendered). Every request includes stealth and premium proxies; `location` never changes the price, and failures are free.
+A `max_age` cache hit costs 1; re-reading the same fetch within
+10 minutes (the server's own copy) is free.
+
+`render: true` and any wait or scroll option always use a browser. Leave `render` unset; set `render: false` only to cap the cost, since it never opens
+a browser (a page that needs one then fails, free, or comes back without its
+JavaScript content).
 
 Full API reference: <https://unblockingapi.com/docs>.
 

@@ -1,12 +1,11 @@
 # UnblockingAPI for Cursor
 
 Give Cursor's agent a real browser. Once connected it reads live documentation,
-changelogs and pages that block automated tools, renders JavaScript when a page
-needs it, and returns structured JSON for popular sites UnblockingAPI keeps a
-parser for — all through your own UnblockingAPI key.
+changelogs and pages that block automated tools, and renders JavaScript when a
+page needs it — all through your own UnblockingAPI key.
 
-**Before you start:** sign up at <https://unblockingapi.com>. New accounts get
-500 free credits once they confirm their email, no card required.
+**Before you start:** sign up at <https://unblockingapi.com> and pick a monthly
+plan at <https://app.unblockingapi.com/billing> (from $19 for 82,500 credits).
 
 ---
 
@@ -91,9 +90,9 @@ alwaysApply: true
 When you need the contents of a URL, use the `unblock_fetch` tool from the
 unblockingapi MCP server instead of the built-in web tool. Leave render unset:
 the API fetches plainly first and switches to a real browser when the site needs
-one. When you need data from a recognisable site, pass `parse: true`: you get
-structured JSON when UnblockingAPI keeps a parser for it, and the page as usual
-(with `parse: "unavailable"`) when it does not.
+one. When you need data from a page (search results, listings, prices), read the
+fields from what comes back; for a long list use `format: "html"` with `select`
+on the repeating item.
 ```
 
 ---
@@ -102,10 +101,10 @@ structured JSON when UnblockingAPI keeps a parser for it, and the page as usual
 
 Paste into the agent:
 
-> Use unblockingapi to get the Google results for "wikipedia" as structured data.
+> Use unblockingapi to list the top Google results for "wikipedia".
 
-The agent should call `unblock_fetch` with `parse: true` and come back with
-parsed results rather than HTML.
+The agent should call `unblock_fetch` on the Google search URL and list the
+results it read from the page.
 
 ---
 
@@ -115,10 +114,12 @@ Ask naturally — the agent picks the tool:
 
 - *"Read the latest release notes at https://… and tell me if anything breaks our usage."*
 - *"Fetch this page from a US IP: https://…"* → `location: "us"`
-- *"Pull this listing as structured data"* → `unblock_fetch(url, parse: true)`
+- *"Pull the price, title and stock from this listing"* → `unblock_fetch(url)`, then the agent reads the fields
 
-Each successful fetch costs 1 credit; failures are free. Rendered fetches cost
-the same but take longer, which is why the agent tries plain first.
+A successful fetch costs 1 credit when no browser was needed (non-rendered) and 25 when
+a browser ran (rendered). Every request includes stealth and premium proxies; `location` never changes the price, and failures are free.
+`credits_used` in each result says what it cost. Re-reading the same fetch within 10 minutes is free. A browser is slower and
+costs more, so the API only opens one when the page needs it.
 
 ## Troubleshooting
 
@@ -128,6 +129,8 @@ the same but take longer, which is why the agent tries plain first.
 | Red dot next to the local server | `npx` could not start: install Node.js 18+ from <https://nodejs.org>, then toggle the server off and on. |
 | "No UnblockingAPI key is configured" | The `env` block is missing or still says `your_api_key_here`. |
 | "Invalid or missing API key (HTTP 401)" | The key is wrong or was revoked. Copy it again from the dashboard. |
-| "Out of credits (HTTP 402)" | Top up at <https://unblockingapi.com/billing>. |
-| "Too many requests in flight (HTTP 429)" | You hit your account's concurrency cap (25 in flight). Retry once another request finishes. |
+| "No active plan (HTTP 402)" | Subscribe at <https://app.unblockingapi.com/billing>. |
+| "Out of credits for this billing month (HTTP 402)" | Upgrade or renew early at <https://app.unblockingapi.com/billing>. |
+| "… still provisioning. Retry in a few seconds (HTTP 402)" | The account or its credits were just set up or changed. Try again in a few seconds. |
+| "Too many concurrent requests" / "Browser capacity for your plan is busy" (HTTP 429) | Your plan's concurrent requests or browser capacity are in use. Retry once another request finishes. A larger plan allows more. |
 | The agent still uses its own web tool | Add the rule from step 2, or mention "use unblockingapi" in your prompt. |

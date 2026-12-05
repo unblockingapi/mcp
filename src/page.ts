@@ -65,7 +65,7 @@ export function shapeBody(html: string, format: BodyFormat, select?: string): { 
 
 /**
  * The last pages fetched, kept for PAGE_CACHE_TTL_MS so refining one (another
- * `select`, the other `format`) reuses it instead of spending a credit.
+ * `select`, the other `format`) reuses it instead of spending credits.
  * Keyed by the caller's key and the fetch parameters, so callers never see
  * each other's pages and a different fetch (another wait, more scrolling)
  * always goes to the API. Bounded by total size; oldest out first.
@@ -83,8 +83,8 @@ export class PageCache {
   ) {}
 
   /**
-   * Everything that changes what the API returns is in `fetchParams` (`parse`
-   * included: it turns the page into JSON), and nothing that only changes the
+   * Everything that changes what the API returns is in `fetchParams`, and
+   * nothing that only changes the
    * reading of it (format, select, max_chars). Top-level keys are sorted so the
    * order a client sent them in does not matter.
    */

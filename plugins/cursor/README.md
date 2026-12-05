@@ -1,24 +1,23 @@
 # UnblockingAPI for Cursor
 
-Fetch public web pages that block simple requests, and get clean Markdown, HTML
-or structured JSON back.
+Fetch public web pages that block simple requests, and get clean Markdown
+or HTML back.
 
 This plugin adds UnblockingAPI's hosted MCP server to Cursor, plus an optional
 rule that tells the agent when to use it. You need an UnblockingAPI account:
-sign up at <https://unblockingapi.com> (500 free credits once you confirm your email, no card).
+sign up at <https://unblockingapi.com> and pick a monthly plan (from $19 for 82,500 credits).
 
 ## What you get
 
 | Tool | What it does | Cost |
 | --- | --- | --- |
-| `unblock_fetch` | Fetch a URL and get Markdown (default) or HTML (`format: "html"`), optionally narrowed with a CSS `select`. Pass `parse: true` for structured JSON on sites UnblockingAPI keeps a parser for. | 1 credit per successful fetch; failures are free |
+| `unblock_fetch` | Fetch a URL and get Markdown (default) or HTML (`format: "html"`), optionally narrowed with a CSS `select`. | Per successful fetch: 1 credit when no browser was needed (non-rendered), 25 when a browser ran (rendered); failures are free |
 | `get_build_guide` | Guides for building apps on the UnblockingAPI REST API. | free |
 
 Both tools are read-only.
 
 The rule `rules/unblockingapi.mdc` is not always applied: the agent picks it up
-when it needs a page its own web tool can't read, or structured data from a
-well-known site.
+when it needs a page its own web tool can't read.
 
 ## Setup
 
@@ -63,10 +62,10 @@ The same server runs locally over stdio with `npx` (Node.js 18+):
 
 ## Try it
 
-> Use unblockingapi to get the Google results for "wikipedia" as structured data.
+> Use unblockingapi to list the top Google results for "wikipedia".
 
-The agent should call `unblock_fetch` with `parse: true` and return parsed
-results.
+The agent should call `unblock_fetch` on the Google search URL and list the
+results it read from the page.
 
 ## Links
 

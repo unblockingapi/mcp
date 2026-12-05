@@ -7,6 +7,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
+  BILLING_URL,
   UnblockingApiClient,
   UnblockingApiError,
   type ApiResult,
@@ -17,7 +18,7 @@ import { PAGE_CACHE_TTL_MS, PageCache, shapeBody, type BodyFormat } from "./page
 import { GUIDE_TOPICS, readGuide, type GuideTopic } from "./guides.js";
 import { appUrl, saveKey, startDeviceGrant, waitForApproval, type DeviceGrant } from "./device.js";
 
-export const VERSION = "0.10.0";
+export const VERSION = "0.11.0";
 
 /** Default cap on the body returned to the model, after Markdown conversion or `select`. */
 const DEFAULT_MAX_CHARS = 80_000;
@@ -27,13 +28,19 @@ const MAX_MAX_CHARS = 140_000;
 /** How long a fetched page is reused for free, in the words the model reads. */
 const PAGE_CACHE_TTL_MINUTES = Math.round(PAGE_CACHE_TTL_MS / 60_000);
 
+/** What a successful fetch costs (the API's contract; failures are free). */
+const COST_TEXT =
+  "Credits per successful fetch, charged by what actually ran: 1 when no browser was needed (non-rendered), 25 when a browser ran (rendered); " +
+  "Every request includes stealth and premium proxies, and location never changes the price. Failures are free. " +
+  "render: true and any wait or scroll option always use a browser; render: false never does. Each result's credits_used says what it cost.";
+
 const INSTRUCTIONS = `UnblockingAPI gives you a real browser and rotating residential proxies for reading the web.
 unblock_fetch is useful for pages a plain HTTP fetch can't read: pages that need JavaScript, refuse automated requests, or show different content by country.
 
 Reading a page:
-- Leave render unset: the API fetches plainly first and switches to a real browser when the page is blocked, a challenge wall or an empty JavaScript shell (learned per site). render_reason says which.
+- Leave render unset: the API fetches plainly first and switches to a real browser when the page is blocked, a challenge wall or an empty JavaScript shell (learned per site). render_reason says which. Set render: false only to cap the cost: a page that needs a browser then fails (free) or comes back without its JavaScript content.
 - The body comes back as Markdown by default. Ask for format "html" when you need markup or attributes (links, data-* values, custom elements); add select (a CSS selector) to keep only the part you need, such as the items of a list. Re-reading the same fetch with another select or format reuses the page already fetched: no new request, no credit.
-- Structured data: pass parse: true. UnblockingAPI keeps parsers for popular sites (search engines, marketplaces, …) and coverage grows; when one covers the URL the body is JSON, otherwise the page comes back as usual with parse "unavailable" and you read it yourself. parse never changes how the page is fetched or what it costs.
+- Data from a page (search results, listings, prices): fetch it and read the fields yourself. Markdown is enough for most pages; for a long list, use format "html" with select on the repeating item.
 
 When the content you need is missing, change the fetch, not just the reading of it:
 - a list or feed that continues below the fold or loads more as you scroll: scroll_steps (2-5);
@@ -43,9 +50,11 @@ When the content you need is missing, change the fetch, not just the reading of 
 - a page that needs time before it is complete: wait_min_ms.
 The response's readiness block and notes say what happened and what to try. Each fetch with new options is a new request.
 
-Building an app or script that fetches pages with UnblockingAPI (a rank tracker, a listings aggregator, a price monitor, …): call get_build_guide first. It explains the REST API, keeping the key server-side, structured data with parse and complete recipes, so the app calls the API directly with plain HTTP.
+Building an app or script that fetches pages with UnblockingAPI (a rank tracker, a listings aggregator, a price monitor, …): call get_build_guide first. It explains the REST API, keeping the key server-side, extracting data from pages and complete recipes, so the app calls the API directly with plain HTTP.
 
-Every successful fetch costs 1 credit; failures are free. Re-reading the exact same fetch (another select or format) within ${PAGE_CACHE_TTL_MINUTES} minutes is free; pass fresh: true to fetch again. max_age accepts the API's cached copy (up to 300 s) but still costs 1 credit.`;
+${COST_TEXT} Re-reading the exact same fetch (another select or format) within ${PAGE_CACHE_TTL_MINUTES} minutes is free; pass fresh: true to fetch again. max_age accepts the API's cached copy (up to 300 s) and a hit costs 1 credit.
+
+Fetches need an active monthly plan (${BILLING_URL}). HTTP 402 means the account has no active plan or is out of credits for this billing month (only a 402 that says "still provisioning" is temporary: retry in a few seconds); HTTP 429 means the plan's concurrent requests (or its browser capacity) are in use: wait for a fetch to finish, then retry.`;
 
 type ToolResult = { isError?: boolean; content: { type: "text"; text: string }[] };
 
@@ -106,13 +115,15 @@ function toToolResult(result: ApiResult, opts: RenderOptions = {}): ToolResult {
     ...(result.render_reason ? { render_reason: result.render_reason } : {}),
     response_format: result.response_format === "json" ? "json" : format,
     ...(opts.select && result.response_format !== "json" ? { select: opts.select, matched: matched ?? 0 } : {}),
-    ...(result.api_name ? { api_name: result.api_name } : {}),
-    ...(result.template_version ? { template_version: result.template_version } : {}),
     ...(result.wait_timed_out ? { wait_timed_out: true } : {}),
     ...(result.readiness ? { readiness: result.readiness } : {}),
-    ...(result.parse_error ? { parse_error: true } : {}),
-    ...(result.parse === "unavailable" ? { parse: "unavailable" } : {}),
     ...(result.cached ? { cached: true } : {}),
+    // A re-read of the page cache sent no request, so it cost nothing.
+    ...(opts.reusedAgeMs !== undefined
+      ? { credits_used: 0 }
+      : typeof result.credits_used === "number"
+        ? { credits_used: result.credits_used }
+        : {}),
     ...(opts.reusedAgeMs !== undefined ? { reused_fetch: true, reused_age_s: Math.round(opts.reusedAgeMs / 1000) } : {}),
     ...(truncated ? { truncated: true, total_chars: totalChars, returned_chars: maxChars } : {}),
     ...(result.error ? { error: result.error } : {}),
@@ -134,14 +145,8 @@ function toToolResult(result: ApiResult, opts: RenderOptions = {}): ToolResult {
         "If it was a wait_for selector, check it against this page with format \"html\" before retrying - a selector that is not on the page will time out again.",
     );
   }
-  if (!failed && result.parse_error) {
-    notes.push("The site's parser failed on this page (its markup may have changed); the page is returned instead - read the data from it yourself.");
-  }
-  if (!failed && result.parse === "unavailable") {
-    notes.push("No parser covers this site yet (parse: \"unavailable\"); the page is returned as usual - read the data from it yourself.");
-  }
   if (opts.select && result.response_format === "json") {
-    notes.push("select and format apply to pages, not to structured JSON; the whole parsed result is returned.");
+    notes.push("This URL answered with JSON, not a page; select and format do not apply, and the whole JSON is returned.");
   }
   if (selectError) {
     notes.push(`select is not a valid CSS selector (${selectError}); the whole page is returned instead.`);
@@ -163,7 +168,7 @@ function toToolResult(result: ApiResult, opts: RenderOptions = {}): ToolResult {
   if (!failed && !result.render && result.response_format === "html" && looksLikeItNeedsJs(html)) {
     notes.push(
       "This page looks like it needs JavaScript (little visible text, or a 'JavaScript required' notice). " +
-        "Call unblock_fetch again without render=false (or with render=true) to get the rendered DOM.",
+        "Call unblock_fetch again without render=false (or with render=true) to get the rendered DOM; a browser fetch costs 25 credits.",
     );
   }
   // A rendered page is captured without scrolling unless asked, so feeds and
@@ -176,7 +181,7 @@ function toToolResult(result: ApiResult, opts: RenderOptions = {}): ToolResult {
       "Captured without scrolling. If this is a feed or list that continues, or content you expected is missing, fetch again with " +
         'scroll_steps (e.g. 3-5) to load more, or wait_for "<css selector of the content>" (wait_state "nonempty") for content that appears late' +
         (unsettled ? " - the page had not settled when it was captured" : "") +
-        ".",
+        ". That is a new fetch with a browser: 25 credits if it succeeds.",
     );
   }
 
@@ -219,6 +224,63 @@ async function safe(fn: () => Promise<ToolResult>): Promise<ToolResult> {
   }
 }
 
+// --- Subscribe notice ---------------------------------------------------------
+/** How long one key's /me answer stands before it is asked again (the hosted server has no sessions, so this is the "session"). */
+const PLAN_CHECK_TTL_MS = 60 * 60_000;
+/** /me runs beside the tool call; this caps how long the call may wait for it afterwards. */
+const PLAN_CHECK_WAIT_MS = 3_000;
+
+export const NO_PLAN_NOTICE = `UnblockingAPI: this account has no active plan, so fetches will fail. Subscribe at ${BILLING_URL}`;
+
+/**
+ * On the first tool call per API key (per PLAN_CHECK_TTL_MS), GET /me (free) and,
+ * when the account has no plan and no credits left, prepend NO_PLAN_NOTICE to the result.
+ * Never blocks or fails the call: a /me that errors or is slow just adds nothing
+ * (and is asked again on the next call).
+ */
+export class PlanCheck {
+  private readonly checked = new Map<string, number>();
+
+  constructor(private readonly ttlMs = PLAN_CHECK_TTL_MS) {}
+
+  /** Starts the check for this client's key, or returns null when it was done recently (or there is no key). */
+  start(client: UnblockingApiClient): Promise<string | null> | null {
+    const key = client.apiKey;
+    if (!key) return null;
+    const now = Date.now();
+    const until = this.checked.get(key);
+    if (until !== undefined && until > now) return null;
+    if (this.checked.size > 10_000) {
+      for (const [k, t] of this.checked) if (t <= now) this.checked.delete(k);
+    }
+    this.checked.set(key, now + this.ttlMs);
+    return client.me(PLAN_CHECK_WAIT_MS).then(
+      // No plan but credits from before plans: the API still answers, so no notice.
+      (me) => (me.subscribed === false && !((me.credits ?? 0) > 0) ? NO_PLAN_NOTICE : null),
+      () => {
+        this.checked.delete(key);
+        return null;
+      },
+    );
+  }
+
+  async wrap(client: UnblockingApiClient, fn: () => Promise<ToolResult>): Promise<ToolResult> {
+    const check = this.start(client);
+    const result = await fn();
+    if (!check) return result;
+    let timer: NodeJS.Timeout | undefined;
+    const notice = await Promise.race([check, new Promise<null>((done) => (timer = setTimeout(() => done(null), PLAN_CHECK_WAIT_MS)))]);
+    clearTimeout(timer);
+    // A refusal that already says it (the API's own 402 text) is not told twice.
+    // Only errors count: a guide that documents the 402 text is not a refusal.
+    if (!notice || (result.isError && result.content.some((c) => /no active plan/i.test(c.text)))) return result;
+    return { ...result, content: [{ type: "text", text: notice }, ...result.content] };
+  }
+}
+
+/** Shared by every server instance in the process; keyed by API key. */
+const planCheck = new PlanCheck();
+
 const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 
 /** Shared by every server instance in the process; partitioned by API key. */
@@ -239,7 +301,7 @@ const maxAgeSchema = z
   .optional()
   .describe(
     "Accept a cached copy of the same request up to this many seconds old (0–300). Cache hits " +
-      "return in milliseconds and still cost 1 credit. Default 0 = always fetch fresh.",
+      "return in milliseconds and cost 1 credit. Default 0 = always fetch fresh.",
   );
 
 const maxCharsSchema = z
@@ -297,9 +359,8 @@ export function createServer(client: UnblockingApiClient, options: ServerOptions
         "Returns the page as Markdown (or cleaned HTML with format: 'html'); select narrows it to the part you need. " +
         "If content is missing, fetch again with scroll_steps or wait_for. Picks the " +
         "mode itself by default: a plain HTTP fetch first, and a real browser when the site blocks it " +
-        "or needs JavaScript. Pass parse: true for structured JSON when UnblockingAPI keeps a parser for the " +
-        "site; otherwise the page comes back as usual. " +
-        "Costs 1 credit per successful fetch; failures are free.",
+        "or needs JavaScript. " +
+        COST_TEXT,
       inputSchema: {
         url: z.string().url().describe("The HTTP/HTTPS URL to fetch. Media and binary files are rejected."),
         render: z
@@ -308,7 +369,9 @@ export function createServer(client: UnblockingApiClient, options: ServerOptions
           .describe(
             "Omit to let the API decide (plain fetch first, a browser when blocked or when the page is " +
               "an empty JavaScript shell; learned per site). true always renders with a real browser " +
-              "(slower, up to ~2 min worst case); false never does. Any wait option implies true.",
+              "(slower, up to ~2 min worst case; 25 credits). false never opens a browser: use it only to cap the cost, " +
+              "since a page that needs one then fails (free) or comes back without its JavaScript content. " +
+              "Any wait or scroll option needs a browser.",
           ),
         location: locationSchema,
         wait_for: z
@@ -375,20 +438,11 @@ export function createServer(client: UnblockingApiClient, options: ServerOptions
               "for content that is absent from the first capture.",
           ),
         max_age: maxAgeSchema,
-        parse: z
-          .boolean()
-          .optional()
-          .describe(
-            "Ask for structured JSON. UnblockingAPI keeps parsers for popular sites (search engines, marketplaces, …) " +
-              "and coverage grows. When one covers the URL, the body is JSON and api_name names the parser; when none " +
-              "does, the page comes back as usual with parse \"unavailable\"; when the parser fails on the page " +
-              "(parse_error), the page is returned instead. Never changes how the page is fetched or what it costs.",
-          ),
         format: z
           .enum(["markdown", "html"])
           .optional()
           .describe(
-            'How the page comes back (a parse result is always JSON). "markdown" (default): text, headings, links and ' +
+            'How the page comes back. "markdown" (default): text, headings, links and ' +
               'lists, a fraction of the size. "html": the cleaned markup, for attributes, custom elements and choosing a select.',
           ),
         select: z
@@ -410,10 +464,8 @@ export function createServer(client: UnblockingApiClient, options: ServerOptions
       annotations: readOnly,
     },
     async ({ max_chars, format, select, fresh, ...params }) =>
-      safe(async () => {
-        // parse: false asks for the same as leaving it out; drop it so both share one cached copy.
-        const { parse, ...rest } = params;
-        const fetchParams = (parse ? { ...rest, parse: true } : rest) as UnblockParams;
+      planCheck.wrap(client, () => safe(async () => {
+        const fetchParams = params as UnblockParams;
         const key = PageCache.key(client.apiKey, fetchParams);
         const tunedWait = Boolean(
           fetchParams.wait_for || fetchParams.scroll_steps || fetchParams.wait_min_ms || fetchParams.wait_rules?.length,
@@ -425,7 +477,7 @@ export function createServer(client: UnblockingApiClient, options: ServerOptions
         const result = await client.unblock(fetchParams);
         if (result.status === "succeeded" && client.apiKey) pageCache.set(key, result);
         return toToolResult(result, { maxChars: max_chars, format, select, tunedWait });
-      }),
+      })),
   );
 
   // --- Tool: get_build_guide ---------------------------------------------------
@@ -437,7 +489,7 @@ export function createServer(client: UnblockingApiClient, options: ServerOptions
         "Read this before writing code that uses UnblockingAPI - an app, script, scheduled job or backend that fetches " +
         "web pages (a rank tracker, a listings aggregator, a price monitor, …). Returns the REST API reference for " +
         "calling it with plain HTTP (no SDK), how to keep the key server-side on platforms like Lovable, Replit and " +
-        "Next.js, how to get structured data with parse, and complete recipes. Free. Start with topic 'api', then the recipe that fits.",
+        "Next.js, how to extract data from the pages, and complete recipes. Free. Start with topic 'api', then the recipe that fits.",
       inputSchema: {
         topic: z
           .enum(GUIDE_TOPICS.map((g) => g.topic) as [GuideTopic, ...GuideTopic[]])
@@ -445,7 +497,8 @@ export function createServer(client: UnblockingApiClient, options: ServerOptions
       },
       annotations: { ...readOnly, openWorldHint: false },
     },
-    async ({ topic }) => safe(async () => ({ content: [{ type: "text", text: await readGuide(topic) }] })),
+    async ({ topic }) =>
+      planCheck.wrap(client, () => safe(async () => ({ content: [{ type: "text", text: await readGuide(topic) }] }))),
   );
 
   return server;
@@ -467,7 +520,7 @@ function registerSignIn(server: McpServer, client: UnblockingApiClient, opts: Si
   const text = (t: string, isError = false): ToolResult => ({ ...(isError ? { isError: true } : {}), content: [{ type: "text", text: t }] });
   const ask = (g: DeviceGrant) =>
     `Ask the person to open ${g.verification_uri_complete} and approve the code ${g.user_code} ` +
-    `(they can sign in or create an account there; new accounts get 500 free credits once they confirm their email). ` +
+    `(they can sign in or create an account there; fetches need a monthly plan, ${BILLING_URL}). ` +
     `Then call sign_in again to finish. The code expires in ${Math.max(1, Math.round((pending!.expiresAt - Date.now()) / 60_000))} min.`;
 
   server.registerTool(

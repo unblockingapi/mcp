@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.11.0 — 2026-12-04
+
+UnblockingAPI moved from credit packs to monthly USD plans (from $19), with no
+free credits.
+
+### Changed
+
+- The instructions, the `unblock_fetch` description, the guides and the plugin
+  skills state the new costs per successful request: 1 credit when no browser
+  was needed (non-rendered), 25 when a browser ran (rendered). Every request includes stealth and premium proxies, `location` never changes the
+  price, failures are free and a `max_age` hit costs 1.
+- `render: false` is described as what it now is in the API: it never opens a
+  browser, so it caps the cost. A page that needs one fails (free) or comes back
+  without its JavaScript content.
+- HTTP 402 shows the API's own text (no active plan, or out of credits for this
+  billing month), with a fallback that tells the two apart through `GET /me`;
+  HTTP 429 shows the plan-concurrency or browser-capacity text.
+- Every mention of "500 free credits" is gone.
+
+### Removed
+
+- The `parse` argument of `unblock_fetch`, and every mention of it in the
+  instructions, guides and skills. A fetch returns the page (Markdown, or HTML
+  with `format: "html"` and `select`), and the agent or the app reads the fields
+  from it. The recipes (rank tracker, listings aggregator, price monitor) now
+  extract their data with CSS selectors in code, and their credit estimates
+  show the arithmetic.
+
+### Added
+
+- `credits_used` in the result metadata (the JSON field, else the
+  `X-Credits-Used` header; 0 on a free re-read of the page cache).
+- On the first tool call per API key (re-checked hourly), `GET /me` runs beside
+  the call; when the account has no active plan the result starts with a notice
+  saying so. A failing or slow `/me` never delays or fails the call.
+
 ## 0.10.0 — 2026-11-29
 
 Templates are no longer a customer-facing product: there is no public template

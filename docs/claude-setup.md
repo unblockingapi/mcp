@@ -1,11 +1,10 @@
 # UnblockingAPI for Claude
 
 Give Claude a real browser. Once connected, Claude reads bot-protected pages,
-renders JavaScript when a page needs it, and pulls structured JSON from popular
-sites UnblockingAPI keeps a parser for — all through your own UnblockingAPI key.
+and renders JavaScript when a page needs it — all through your own UnblockingAPI key.
 
-**Before you start:** sign up at <https://unblockingapi.com>. New accounts get
-500 free credits once they confirm their email, no card required.
+**Before you start:** sign up at <https://unblockingapi.com> and pick a monthly
+plan at <https://app.unblockingapi.com/billing> (from $19 for 82,500 credits).
 
 Pick the path for how you use Claude:
 
@@ -54,9 +53,9 @@ members then click *Connect*.
 The plugin is the full package: the hosted MCP server, signed in with your
 UnblockingAPI account (no key to copy), skills, and a `/unblockingapi:setup`
 command that checks everything works. The skills teach Claude to read pages
-with the fetch-then-render workflow and structured data (`unblock`), and to
+with the fetch-then-render workflow (`unblock`), and to
 write code on the REST API: `build-app` (keys, timeouts, background jobs,
-retries, structured data with `parse`) and `app-recipes` (rank tracker, price
+retries, extracting data from pages) and `app-recipes` (rank tracker, price
 monitor, listings aggregator).
 
 ### Install it from the Claude Code UI
@@ -76,17 +75,16 @@ Typing the install directly does the same thing:
 ```
 
 **3. Sign in.** Run `/mcp`, pick **unblockingapi** and choose **Authenticate**.
-A browser opens on app.unblockingapi.com: sign in (or sign up — 500 free
-credits once you confirm your email, no card) and approve. Or type `/unblockingapi:setup` and Claude walks
+A browser opens on app.unblockingapi.com: sign in (or sign up) and approve. Or type `/unblockingapi:setup` and Claude walks
 you through it and confirms when it works.
 
 **4. Check it landed.** `/mcp` should show `unblockingapi` as connected with
 two tools: `unblock_fetch` and `get_build_guide`. Then try:
 
-> Use unblockingapi to get the Google results for "wikipedia" as structured data.
+> Use unblockingapi to list the top Google results for "wikipedia".
 
-Claude should call `unblock_fetch` with `parse: true` and come back with parsed
-results rather than HTML.
+Claude should call `unblock_fetch` on the Google search URL and list the
+results it read from the page.
 
 ### Install it from the terminal
 
@@ -159,10 +157,12 @@ You don't have to name the tools. Ask naturally:
 
 - *"Read https://example.com/changelog and tell me what changed in the last release."*
 - *"Fetch this page from a German IP: https://…"* → `location: "de"`
-- *"Pull this listing as structured data"* → `unblock_fetch(url, parse: true)`
+- *"Pull the price, title and stock from this listing"* → `unblock_fetch(url)`, then Claude reads the fields
 
-Each successful fetch costs 1 credit; failures are free. Rendered fetches cost
-the same as plain ones but take longer, which is why Claude tries plain first.
+A successful fetch costs 1 credit when no browser was needed (non-rendered) and 25 when
+a browser ran (rendered). Every request includes stealth and premium proxies; `location` never changes the price, and failures are free.
+`credits_used` in each result says what it cost. Re-reading the same fetch within 10 minutes is free. A browser is slower and
+costs more, so the API only opens one when the page needs it.
 
 ## Troubleshooting
 
@@ -172,8 +172,10 @@ the same as plain ones but take longer, which is why Claude tries plain first.
 | The plugin's tools are missing or say sign-in is required | Run `/mcp`, pick **unblockingapi** and choose **Authenticate**. |
 | "No UnblockingAPI key is configured" | You are on a local stdio install without a key. For Claude Code use the plugin and Authenticate instead; for other clients set the key in that client's MCP config (see the repository README). |
 | "Invalid or missing API key (HTTP 401)" | The key is wrong or was revoked. Copy it again from the dashboard. |
-| "Out of credits (HTTP 402)" | Top up at <https://unblockingapi.com/billing>. |
-| "Too many requests in flight (HTTP 429)" | You hit your account's concurrency cap (25 in flight). Claude will retry once another request finishes. |
+| "No active plan (HTTP 402)" | Subscribe at <https://app.unblockingapi.com/billing>. |
+| "Out of credits for this billing month (HTTP 402)" | Upgrade or renew early at <https://app.unblockingapi.com/billing>. |
+| "… still provisioning. Retry in a few seconds (HTTP 402)" | The account or its credits were just set up or changed. Try again in a few seconds. |
+| "Too many concurrent requests" / "Browser capacity for your plan is busy" (HTTP 429) | Your plan's concurrent requests or browser capacity are in use. Claude will retry once another request finishes. A larger plan allows more. |
 | Tools don't appear in Claude Desktop | The config file is not valid JSON, or the app was not restarted. |
 | Not sure what is wrong | Run `/unblockingapi:setup` — it diagnoses sign-in, the connection and your credits, and tells you the one thing to fix. |
 | A rendered fetch times out | Lower `settle_ms`, or wait on a specific selector with `wait_for`. A render's hard ceiling is 140 s (about 170 s when a blocked plain fetch falls back to one). |

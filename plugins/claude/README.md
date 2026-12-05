@@ -1,7 +1,7 @@
 # UnblockingAPI for Claude Code
 
 Read web pages that need JavaScript or refuse simple requests, and get clean
-Markdown, HTML or structured JSON back. The plugin connects Claude Code to the
+Markdown or HTML back. The plugin connects Claude Code to the
 hosted UnblockingAPI server at `https://mcp.unblockingapi.com/mcp` and signs in
 with your UnblockingAPI account, so there is no API key to copy.
 
@@ -13,13 +13,12 @@ with your UnblockingAPI account, so there is no API key to copy.
 ```
 
 Then run `/mcp`, pick **unblockingapi** and choose **Authenticate**. A browser
-opens on app.unblockingapi.com: sign in (new accounts get 500 free credits, no
-card, once they confirm their email) and approve. Or run `/unblockingapi:setup` and Claude walks you through it.
+opens on app.unblockingapi.com: sign in (or create an account) and approve. Or run `/unblockingapi:setup` and Claude walks you through it.
 
 ## What you get
 
 - **Tools:** `unblock_fetch` (read a page; the API picks a plain fetch or a real
-  browser per site, and `parse: true` returns JSON for popular sites) and
+  browser per site) and
   `get_build_guide` (guides for building apps on the API). Both are read-only.
 - **Skills:** `unblock` for reading pages, and `build-app` and `app-recipes`
   for writing code on the REST API (a rank tracker, price monitor or listings
@@ -27,7 +26,9 @@ card, once they confirm their email) and approve. Or run `/unblockingapi:setup` 
 - **Command:** `/unblockingapi:setup` checks sign-in, the connection and your
   credits.
 
-Every successful fetch costs 1 credit; failures are free.
+A successful fetch costs 1 credit when no browser was needed (non-rendered) and 25 when
+a browser ran (rendered). Every request includes stealth and premium proxies; `location` never changes the price, and failures are free.
+Fetching needs a monthly plan (from $19 for 82,500 credits): <https://app.unblockingapi.com/billing>.
 
 ## Links
 

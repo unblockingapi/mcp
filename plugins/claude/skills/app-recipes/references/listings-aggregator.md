@@ -5,22 +5,19 @@ normalised into one schema, with filters and links back to the source.
 
 ## 1. Pick the sources and how to read each
 
-For each source site, fetch one real search-results page with `parse: true`:
+For each source site, fetch one real search-results page and look at the HTML.
+Find the element that repeats once per listing (the card) and the fields inside
+it, then write a small parser for that source in code (cheerio or linkedom,
+BeautifulSoup or selectolax): select the cards, read each field.
 
-1. `response_format: "json"`: UnblockingAPI keeps a parser for that site, and
-   `response` holds the listings as fields. Note the shape and map it.
-2. `parse: "unavailable"`: no parser covers it (yet). Parse the listing cards
-   from the HTML in code (cheerio or linkedom, BeautifulSoup or selectolax),
-   selecting the repeated card element.
-
-Store per source whether it uses `parse: true`, and branch on
-`response_format` rather than assuming it. For a JSON source, handle
-`parse_error: true` (the site changed its markup) by keeping the last good data
-for that run, or with an HTML parser as a fallback. Coverage grows, so re-check
-the HTML-only sources with `parse: true` now and then.
+Prefer stable hooks (`data-*` attributes, `itemprop`, ids, link patterns) over
+generated class names. Scripts are stripped from responses, so read from the
+markup, not from embedded script JSON. A site can change its markup at any
+time: when a source suddenly yields no cards, keep the last good data for that
+run and flag the source.
 
 Use the source's search/listing pages (with filters in the URL), not one request
-per property: a results page yields 20-50 listings per credit. Fetch detail pages
+per property: a results page yields 20-50 listings per request. Fetch detail pages
 only for listings you show in full.
 
 ## 2. Normalise
@@ -41,7 +38,7 @@ type Listing = {
 };
 ```
 
-Write one small mapper per source from its JSON (or your HTML parser's output) to `Listing`; parse
+Write one small mapper per source from your HTML parser's output to `Listing`; parse
 prices and sizes defensively (strip currency symbols, thousands separators).
 
 ## 3. Refresh
@@ -63,5 +60,17 @@ out. Serve from your database, never by fetching live on page load.
 
 ## Cost
 
-One credit per results page per refresh. 5 sources x 3 search pages x 4 runs a
-day = ~1,800 credits/month.
+Per results page per refresh: 1 credit when the source answers without a browser
+(many smaller sites), 25 when it needs one (most big portals). 5 sources x 3
+search pages x 4 runs a day x 30 days = 1,800 requests a month, 360 per source:
+
+| Sources | Credits a month |
+| --- | --- |
+| All non-rendered | 1,800 x 1 = 1,800 |
+| 2 non-rendered, 3 rendered | 720 x 1 + 1,080 x 25 = 27,720 |
+| All rendered | 1,800 x 25 = 45,000 |
+
+All three fit Hobby (82,500). Leave `render` unset and read
+`credits_used` on a first run to price it. Refresh sources that need a browser less often to save
+credits. Use `render: false` only to cap the cost, on sources that list
+everything without JavaScript.

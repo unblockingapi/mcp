@@ -10,7 +10,7 @@ export async function login(out: NodeJS.WritableStream = process.stdout): Promis
     const grant = await startDeviceGrant("UnblockingAPI MCP (terminal login)");
     out.write(
       `\nOpen ${grant.verification_uri_complete}\nand approve the code  ${grant.user_code}\n` +
-        `(sign in or create an account there; new accounts get 500 free credits once they confirm their email)\n\n` +
+        `(sign in or create an account there; fetches need a monthly plan: https://app.unblockingapi.com/billing)\n\n` +
         `Waiting for approval…\n`,
     );
     const result = await waitForApproval(grant, { budgetMs: grant.expires_in * 1000 });

@@ -2,26 +2,26 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.unblockingapi/mcp",
   "title": "UnblockingAPI",
-  "description": "Fetch bot-protected and JavaScript-heavy pages for AI agents, as Markdown or structured JSON.",
+  "description": "Fetch bot-protected and JavaScript-heavy pages for AI agents, as clean Markdown or HTML.",
   "websiteUrl": "https://unblockingapi.com",
   "repository": {
     "url": "https://github.com/unblockingapi/mcp",
     "source": "github"
   },
-  "version": "0.10.0",
+  "version": "0.11.0",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@unblockingapi/mcp",
-      "version": "0.10.0",
+      "version": "0.11.0",
       "transport": {
         "type": "stdio"
       },
       "environmentVariables": [
         {
           "name": "UNBLOCKINGAPI_KEY",
-          "description": "Your UnblockingAPI key from https://unblockingapi.com (500 free credits, no card).",
+          "description": "Your UnblockingAPI key from https://app.unblockingapi.com (fetches need a monthly plan).",
           "isRequired": true,
           "isSecret": true,
           "format": "string"
@@ -42,7 +42,7 @@
       "headers": [
         {
           "name": "Authorization",
-          "description": "Optional. Bearer followed by your UnblockingAPI key from https://unblockingapi.com (500 free credits, no card), e.g. 'Bearer <key>'. Without it, clients that support OAuth sign in with your UnblockingAPI account instead.",
+          "description": "Optional. Bearer followed by your UnblockingAPI key from https://app.unblockingapi.com (fetches need a monthly plan), e.g. 'Bearer <key>'. Without it, clients that support OAuth sign in with your UnblockingAPI account instead.",
           "isRequired": false,
           "isSecret": true,
           "format": "string"

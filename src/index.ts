@@ -3,8 +3,7 @@
  * UnblockingAPI MCP server, stdio entry.
  *
  * Exposes UnblockingAPI's web-unblocking capabilities as MCP tools so AI agents
- * can fetch bot-protected / JS-heavy pages, and get structured JSON (parse: true)
- * for sites UnblockingAPI keeps a parser for. The hosted variant at mcp.unblockingapi.com is
+ * can fetch bot-protected / JS-heavy pages. The hosted variant at mcp.unblockingapi.com is
  * http.ts; both serve the tools in server.ts.
  *
  * Transport: stdio. Config via environment:

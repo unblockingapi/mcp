@@ -3,7 +3,7 @@
 // client. Starts its own server on a spare port unless MCP_URL points at a
 // running one (e.g. MCP_URL=https://mcp.unblockingapi.com/mcp). Without a real
 // UNBLOCKINGAPI_KEY it checks the transport, auth gate, OAuth metadata and
-// keyless tools; with one it also performs a live fetch that costs a credit.
+// keyless tools; with one it also performs a live fetch that costs credits (1, or 25 when a browser ran).
 // Run locally, it also stands in for Rails' /internal/mcp/session to drive the
 // OAuth token path.
 import { spawn } from "node:child_process";
@@ -114,13 +114,13 @@ try {
   // --- 2. MCP over HTTP with a key that the API will refuse ------------------
   {
     const c = await connect(key || REFUSED_KEY);
-    check("instructions over http", (c.getInstructions() ?? "").includes("parse: true") && !(c.getInstructions() ?? "").includes("find_templates"));
+    check("instructions over http", (c.getInstructions() ?? "").includes("25 when a browser ran") && !/\bparse\b|find_templates/.test(c.getInstructions() ?? ""));
     const { tools } = await c.listTools();
     check("tools over http", tools.map((t) => t.name).sort().join(",") === "get_build_guide,unblock_fetch");
     const props = tools.find((t) => t.name === "unblock_fetch")?.inputSchema.properties ?? {};
-    check("parse in unblock_fetch over http, template gone", props.parse?.type === "boolean" && !("template" in props), Object.keys(props).join(","));
+    check("no parse or template in unblock_fetch over http", !("parse" in props) && !("template" in props), Object.keys(props).join(","));
     const g = await c.callTool({ name: "get_build_guide", arguments: { topic: "api" } });
-    check("get_build_guide over http", !g.isError && text(g).includes("parse: true"), text(g).split("\n")[0]);
+    check("get_build_guide over http", !g.isError && text(g).includes("## Extracting data from the page"), text(g).split("\n")[0]);
     if (!key) {
       const r = await c.callTool({ name: "unblock_fetch", arguments: { url: "https://example.com" } });
       check("bad key → 401 message", r.isError === true && text(r).includes("401"), text(r).slice(0, 80));
@@ -162,7 +162,7 @@ try {
     check("live fetch over http", !r.isError && text(r).includes("<title>Example Domain</title>"), text(r).slice(0, 100).replace(/\n/g, " "));
     await c.close();
   } else {
-    console.log("SKIP  live fetch (set UNBLOCKINGAPI_KEY to run it; it costs a credit)");
+    console.log("SKIP  live fetch (set UNBLOCKINGAPI_KEY to run it; it costs 1 credit, or 25 when a browser ran)");
   }
 } finally {
   child?.kill("SIGTERM");

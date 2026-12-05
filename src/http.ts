@@ -178,7 +178,7 @@ async function handleMcp(req: IncomingMessage, res: ServerResponse): Promise<str
       res,
       401,
       -32001,
-      `Sign in required: connect with OAuth, or send "Authorization: Bearer <your UnblockingAPI key>". New accounts get 500 free credits once they confirm their email: https://unblockingapi.com — setup: ${DOCS_URL}`,
+      `Sign in required: connect with OAuth, or send "Authorization: Bearer <your UnblockingAPI key>". Fetches need a monthly plan: https://app.unblockingapi.com/billing — setup: ${DOCS_URL}`,
       challenge(),
     );
     return "-";

@@ -20,18 +20,21 @@ checker), take the nearest recipe: they share the same shape.
 
 ## The shape every recipe shares
 
-1. **Sources first.** Fetch one real URL from each site with `parse: true`.
-   JSON back means UnblockingAPI keeps a parser for it; `parse: "unavailable"`
-   means parse the HTML in code. Keep that HTML parser as the fallback for
-   `parse_error: true` too.
+1. **Sources first.** Fetch one real URL from each site, look at the HTML and
+   write a small parser per site in code (CSS selectors on the repeated item).
+   When a site suddenly yields nothing, keep the last good data and flag it.
 2. **Store every check.** One table for what is watched, one for each check
    with a timestamp, so the app can show history and change.
 3. **Fetch on a schedule, in the background.** A scheduled job with a worker
    pool of 3-5, a 180 s timeout and backoff on 429/503/504, never inside a web
    request. The `build-app` skill has the rules.
-4. **Tell the user the cost.** 1 credit per successful fetch: items x checks
-   per day x 30 per month. Suggest the slowest schedule that still serves them.
+4. **Tell the user the cost.** Per successful fetch: 1 credit when no browser was needed (non-rendered),
+   25 when a browser ran (rendered) (Google, most big marketplaces and portals).
+   Fetch one page per site with `render` unset
+   and read `credits_used` to see which it is. Items x checks per day x 30 x that = credits per month; the
+   recipe's Cost section has an example. Suggest the slowest schedule that
+   still serves them, and the plan that covers it.
 
 Start with a working fetch of one real URL from each source before building
-the rest. In this conversation, `unblock_fetch` with `parse: true` shows the
-exact JSON (or page) the app will receive.
+the rest. In this conversation, `unblock_fetch` with `format: "html"` (and a
+`select` to try a selector) shows the markup the app will receive.

@@ -25,8 +25,10 @@ Read the response before retrying:
   `recaptcha`, `hcaptcha`, `datadome`, `perimeterx` or `google`); waiting will
   not help.
 
-Each fetch with new options is a new request (1 credit if it succeeds). In an
-app, find the options that work for a site once and store them with the site.
+Each fetch with new options is a new request, charged if it succeeds. Any wait or
+scroll option uses a browser, so that fetch costs 25 credits: add one only when
+content is missing. In an app, find the options that work for a site once and
+store them with the site.
 
 Parsing tips: the HTML is the rendered DOM. Custom elements often carry the data
 as attributes (reddit's `<shreddit-post post-title="…" score="…">`), so select

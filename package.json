@@ -1,8 +1,8 @@
 {
   "name": "@unblockingapi/mcp",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "mcpName": "io.github.unblockingapi/mcp",
-  "description": "Official MCP server for UnblockingAPI \u2014 read any web page (bot-protected, JavaScript-heavy, geo-blocked) as Markdown, or as structured JSON for popular sites",
+  "description": "Official MCP server for UnblockingAPI \u2014 read any web page (bot-protected, JavaScript-heavy, geo-blocked) as clean Markdown or HTML",
   "type": "module",
   "bin": {
     "mcp": "dist/index.js",
@@ -33,7 +33,6 @@
     "web-unblocking",
     "browser",
     "proxy",
-    "structured-data",
     "ai",
     "claude"
   ],

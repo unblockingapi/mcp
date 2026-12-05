@@ -1,5 +1,5 @@
 ---
-description: Read web pages through the UnblockingAPI MCP server when a plain fetch fails or structured data is needed
+description: Read web pages through the UnblockingAPI MCP server when a plain fetch fails
 alwaysApply: false
 ---
 
@@ -8,11 +8,11 @@ an empty page or a challenge page, use the `unblock_fetch` tool from the
 `unblockingapi` MCP server. Leave `render` unset: the API fetches plainly first
 and uses a real browser only when the page needs one.
 
-When you need data from a well-known site (search results, a marketplace,
-listings), pass `parse: true`: if UnblockingAPI keeps a parser for the site
-the result is structured JSON, otherwise the page comes back as usual with
-`parse: "unavailable"` and you read it yourself. `parse` does not change the
-fetch or its cost; each successful `unblock_fetch` costs 1 credit and failures
-are free.
+When you need data from a page (search results, a marketplace, listings), read
+the fields from what comes back; for a long list use `format: "html"` with
+`select` on the repeating item. A successful `unblock_fetch`
+costs 1 credit, or 25 when the page needed a browser; failures are free, and
+`credits_used` in the result says what it cost. Use `render: false` only to cap
+the cost: it never opens a browser.
 
 Before writing code that calls UnblockingAPI, call `get_build_guide`.
