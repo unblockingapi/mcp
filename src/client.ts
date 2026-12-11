@@ -97,7 +97,8 @@ export interface ApiResult {
   /** Why that mode: plain | fallback:<why> | site:<why> | wait | requested. */
   render_reason?: string;
   location: string | null;
-  response_format: "html" | "json";
+  /** What `response` is. MCP asks for HTML and shapes it itself (page.ts); markdown only if a caller of this client asks the API for it. */
+  response_format: "html" | "markdown" | "json";
   /** A requested browser wait reached its limit; the HTML may still be useful. */
   wait_timed_out?: boolean;
   /** Browser wait outcome, when the worker reports one. */

@@ -24,6 +24,7 @@ same names as query parameters).
 | `render` | Omit it: the API fetches plainly first and uses a browser when the page is blocked or empty (learned per site). `true` always uses a browser. `false` never does: use it only to cap the cost. |
 | `wait_for`, `wait_state`, `settle_ms`, `scroll_steps` (0-10), `wait_min_ms`, `wait_rules`, `detect_ms` | Browser waits, for pages that load content late. See the `fetch-tuning` guide. Any of these uses a browser (25 credits). |
 | `max_age` | Accept a cached copy of the same request up to N seconds old (0-300). |
+| `format` | What `response` holds: `html` (default; `raw` is the same), `markdown` (the page as Markdown, same price; good for an LLM or a search index) or `json` (structured data where UnblockingAPI has a template for the page, +5 credits; otherwise the HTML with `"format_unavailable": "json"`, no surcharge). Extract fields from HTML in code: Markdown drops the attributes and markup selectors need. |
 
 ```js
 // Server-side only: the key must never reach a browser.
@@ -75,8 +76,11 @@ def unblock(url, api_key, **options):
 ```
 
 - `response` is cleaned HTML (scripts, styles, SVGs and cookie banners stripped)
-  when `response_format` is `"html"`. When the URL itself answers JSON (an API
-  endpoint), `response_format` is `"json"` and `response` is that JSON.
+  when `response_format` is `"html"`, Markdown text when it is `"markdown"`
+  (`format=markdown`), and JSON when it is `"json"`: a template's data
+  (`format=json`), or the URL's own answer when it is JSON (an API endpoint).
+- `format_unavailable: "json"` means `format=json` found no template for the
+  page: `response` is the HTML instead.
 - `http_response_code` is the target's own status. A target 404 is a success.
 - `credits_used` is what the request cost (0 on a failure); the same number is
   in the `X-Credits-Used` header.
@@ -106,7 +110,8 @@ request (200 or a target 404) costs, by what actually ran:
 | Rendered: a browser ran (the page is built by JavaScript or sits behind bot detection) | 25 |
 
 - Every request includes stealth and premium proxies; the country (`location`) never changes the price.
-- A `max_age` cache hit costs 1.
+- A `max_age` cache hit costs 1. `format=markdown` costs what the page costs;
+  `format=json` adds 5 when it returns a template's data.
 - Failures (500/503/504, and every refused request) cost nothing.
 - Leave `render` unset: the API opens a browser only when the page needs one.
   Read `credits_used` on a few results to price a job before scaling it.

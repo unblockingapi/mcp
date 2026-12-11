@@ -89,13 +89,17 @@ function toToolResult(result: ApiResult, opts: RenderOptions = {}): ToolResult {
   const failed = result.status === "failed";
   const maxChars = opts.maxChars ?? DEFAULT_MAX_CHARS;
   const format = opts.format ?? "markdown";
-  const html = result.response_format !== "json" && typeof result.response === "string" ? result.response : "";
+  const html = result.response_format === "html" && typeof result.response === "string" ? result.response : "";
 
   let body: string;
   let matched: number | undefined;
   let selectError: string | undefined;
   if (result.response_format === "json") {
     body = JSON.stringify(result.response ?? null, null, 2);
+  } else if (result.response_format === "markdown") {
+    // Never asked for here (the tool fetches HTML so select and the free
+    // re-read keep working), but passed through as it is if it arrives.
+    body = typeof result.response === "string" ? result.response : "";
   } else {
     ({ body, matched, selectError } = shapeBody(html, format, opts.select));
   }
@@ -113,8 +117,8 @@ function toToolResult(result: ApiResult, opts: RenderOptions = {}): ToolResult {
     location: result.location,
     render: result.render,
     ...(result.render_reason ? { render_reason: result.render_reason } : {}),
-    response_format: result.response_format === "json" ? "json" : format,
-    ...(opts.select && result.response_format !== "json" ? { select: opts.select, matched: matched ?? 0 } : {}),
+    response_format: result.response_format === "html" ? format : result.response_format,
+    ...(opts.select && result.response_format === "html" ? { select: opts.select, matched: matched ?? 0 } : {}),
     ...(result.wait_timed_out ? { wait_timed_out: true } : {}),
     ...(result.readiness ? { readiness: result.readiness } : {}),
     ...(result.cached ? { cached: true } : {}),

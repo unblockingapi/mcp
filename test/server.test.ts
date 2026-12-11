@@ -192,6 +192,16 @@ test("a URL that answers JSON is returned whole, and select does not apply", asy
   assert.doesNotMatch(text, /Nothing on the page matches/);
 });
 
+test("a Markdown response from the API is passed through, not converted again", async () => {
+  const api = await withApi(() => result({ response_format: "markdown", response: "# Title\n\n**bold** <not a tag>" }));
+  const { isError, text } = await api.call({ url: "https://example.com/md", select: "h1" });
+  await api.close();
+  assert.ok(!isError);
+  assert.match(text, /"response_format": "markdown"/);
+  assert.match(text, /\*\*bold\*\* <not a tag>/);
+  assert.doesNotMatch(text, /"select"/);
+});
+
 test("parse fields in an API response are tolerated and not shown", async () => {
   const api = await withApi(() => ({ ...result(), parse: "unavailable", parse_error: true, api_name: "shop" }) as ApiResult);
   const { isError, text } = await api.call({ url: "https://example.com/u" });
