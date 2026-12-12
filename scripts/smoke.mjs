@@ -41,7 +41,17 @@ const noSavedKey = { XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), "uba-smoke-")) 
   check("server instructions present", !!instructions && instructions.includes("render_reason") && instructions.includes("25 when a browser ran") && !/\bparse\b|find_templates/.test(instructions));
   const { tools } = await c.listTools();
   const names = tools.map((t) => t.name).sort();
-  check("tools (sign_in offered without a key)", JSON.stringify(names) === JSON.stringify(["get_build_guide", "sign_in", "unblock_fetch"]), names.join(","));
+  // Data tools (google_search, …) come from the API's live list (GET /apis), so
+  // they vary: the fixed tools must be there, and every other one a data tool.
+  const fixed = names.filter((n) => !/^google_[a-z_]+$/.test(n));
+  check("tools (sign_in offered without a key)", JSON.stringify(fixed) === JSON.stringify(["get_build_guide", "sign_in", "unblock_fetch"]), names.join(","));
+  const dataTools = names.filter((n) => !fixed.includes(n));
+  const search = tools.find((t) => t.name === "google_search");
+  check(
+    "data tools from the live list (google_search takes q)",
+    dataTools.length === 0 || (search && search.inputSchema.required?.includes("q") && /credits per successful call/.test(search.description)),
+    dataTools.join(",") || "none live",
+  );
   check("find_templates is gone", !names.includes("find_templates"));
   const fetchTool = tools.find((t) => t.name === "unblock_fetch");
   const props = Object.keys(fetchTool.inputSchema.properties).sort();

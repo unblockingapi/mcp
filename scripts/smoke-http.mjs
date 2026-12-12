@@ -104,7 +104,9 @@ try {
     const c = new Client({ name: "smoke-http-anon", version: "0.0.0" });
     await c.connect(new StreamableHTTPClientTransport(new URL(url)));
     const { tools } = await c.listTools();
-    check("keyless initialize + tools/list", tools.length === 2, tools.map((t) => t.name).sort().join(","));
+    // Plus one data tool (google_search, …) per live API, which varies.
+    const fixed = tools.map((t) => t.name).filter((n) => !/^google_[a-z_]+$/.test(n)).sort();
+    check("keyless initialize + tools/list", JSON.stringify(fixed) === JSON.stringify(["get_build_guide", "unblock_fetch"]), tools.map((t) => t.name).sort().join(","));
     await c.close();
   }
 
@@ -116,7 +118,11 @@ try {
     const c = await connect(key || REFUSED_KEY);
     check("instructions over http", (c.getInstructions() ?? "").includes("25 when a browser ran") && !/\bparse\b|find_templates/.test(c.getInstructions() ?? ""));
     const { tools } = await c.listTools();
-    check("tools over http", tools.map((t) => t.name).sort().join(",") === "get_build_guide,unblock_fetch");
+    check(
+      "tools over http (plus the live data tools)",
+      tools.map((t) => t.name).filter((n) => !/^google_[a-z_]+$/.test(n)).sort().join(",") === "get_build_guide,unblock_fetch",
+      tools.map((t) => t.name).sort().join(","),
+    );
     const props = tools.find((t) => t.name === "unblock_fetch")?.inputSchema.properties ?? {};
     check("no parse or template in unblock_fetch over http", !("parse" in props) && !("template" in props), Object.keys(props).join(","));
     const g = await c.callTool({ name: "get_build_guide", arguments: { topic: "api" } });
