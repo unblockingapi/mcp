@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.1 — 2026-12-12
+
+### Changed
+
+- The npm, MCP Registry and plugin descriptions, the README and the Cursor
+  plugin's README say the server also returns search, news, image, video, maps
+  and places data as clean JSON, through the data tools added in 0.13.0.
+  Nothing in the server changed.
+
 ## 0.13.0 — 2026-12-12
 
 ### Added

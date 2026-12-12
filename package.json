@@ -1,8 +1,8 @@
 {
   "name": "@unblockingapi/mcp",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "mcpName": "io.github.unblockingapi/mcp",
-  "description": "Official MCP server for UnblockingAPI \u2014 read any web page (bot-protected, JavaScript-heavy, geo-blocked) as clean Markdown or HTML",
+  "description": "Official MCP server for UnblockingAPI — read any web page (bot-protected, JavaScript-heavy, geo-blocked) as clean Markdown or HTML, and get search, news, image, video, maps and places data as clean JSON",
   "type": "module",
   "bin": {
     "mcp": "dist/index.js",
@@ -34,7 +34,9 @@
     "browser",
     "proxy",
     "ai",
-    "claude"
+    "claude",
+    "data-api",
+    "search-api"
   ],
   "license": "MIT",
   "homepage": "https://github.com/unblockingapi/mcp#readme",

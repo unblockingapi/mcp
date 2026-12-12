@@ -1,8 +1,8 @@
 {
   "name": "unblockingapi",
   "displayName": "UnblockingAPI",
-  "version": "0.13.0",
-  "description": "Fetch public web pages that block simple requests, and get clean Markdown or HTML back.",
+  "version": "0.13.1",
+  "description": "Fetch public web pages that block simple requests as clean Markdown or HTML, and get search, news, maps and places data as JSON.",
   "author": {
     "name": "UnblockingAPI",
     "email": "hello@unblockingapi.com"

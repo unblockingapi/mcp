@@ -4,7 +4,8 @@ Official [Model Context Protocol](https://modelcontextprotocol.io) server and
 Claude Code plugin for [UnblockingAPI](https://unblockingapi.com). Gives AI
 apps (Claude, Cursor, VS Code, Lovable, Replit, …) a real browser behind
 rotating residential proxies: fetch bot-protected and JavaScript-heavy pages
-and get them back as clean Markdown or HTML.
+and get them back as clean Markdown or HTML. Search, news, image, video, maps
+and places results come as clean JSON from one data tool each.
 
 **Hosted at `https://mcp.unblockingapi.com/mcp`** — add it as a connector and
 sign in, no install. Or run it locally with `npx -y @unblockingapi/mcp`.

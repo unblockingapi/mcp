@@ -6,13 +6,13 @@
   },
   "metadata": {
     "description": "Official Cursor plugin from UnblockingAPI.",
-    "version": "0.13.0"
+    "version": "0.13.1"
   },
   "plugins": [
     {
       "name": "unblockingapi",
       "source": "./plugins/cursor",
-      "description": "Fetch public web pages that block simple requests, and get clean Markdown or HTML back."
+      "description": "Fetch public web pages that block simple requests as clean Markdown or HTML, and get search, news, maps and places data as JSON."
     }
   ]
 }

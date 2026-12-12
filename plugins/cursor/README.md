@@ -12,9 +12,10 @@ sign up at <https://unblockingapi.com> and pick a monthly plan (from $19 for 82,
 | Tool | What it does | Cost |
 | --- | --- | --- |
 | `unblock_fetch` | Fetch a URL and get Markdown (default) or HTML (`format: "html"`), optionally narrowed with a CSS `select`. | Per successful fetch: 1 credit when no browser was needed (non-rendered), 25 when a browser ran (rendered); failures are free |
+| `google_search`, `google_news`, `google_images`, `google_videos`, `google_maps`, `google_places` | One data tool per live data API: a few parameters in, the results as clean JSON. New APIs appear as they go live. | the API's fixed price per successful call (15 credits; Maps 45); failed and empty calls are free |
 | `get_build_guide` | Guides for building apps on the UnblockingAPI REST API. | free |
 
-Both tools are read-only.
+All tools are read-only.
 
 The rule `rules/unblockingapi.mdc` is not always applied: the agent picks it up
 when it needs a page its own web tool can't read.

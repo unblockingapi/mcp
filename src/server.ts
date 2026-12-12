@@ -20,7 +20,7 @@ import { appUrl, saveKey, startDeviceGrant, waitForApproval, type DeviceGrant } 
 import { registerDataApiTools, toolName, type Guard } from "./data-apis.js";
 import type { DataApiEntry } from "./client.js";
 
-export const VERSION = "0.13.0";
+export const VERSION = "0.13.1";
 
 /** Default cap on the body returned to the model, after Markdown conversion or `select`. */
 const DEFAULT_MAX_CHARS = 80_000;

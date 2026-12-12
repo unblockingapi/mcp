@@ -2,19 +2,19 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.unblockingapi/mcp",
   "title": "UnblockingAPI",
-  "description": "Fetch bot-protected and JavaScript-heavy pages for AI agents, as clean Markdown or HTML.",
+  "description": "Fetch bot-protected, JavaScript-heavy pages as Markdown, plus search, news and maps data as JSON.",
   "websiteUrl": "https://unblockingapi.com",
   "repository": {
     "url": "https://github.com/unblockingapi/mcp",
     "source": "github"
   },
-  "version": "0.13.0",
+  "version": "0.13.1",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@unblockingapi/mcp",
-      "version": "0.13.0",
+      "version": "0.13.1",
       "transport": {
         "type": "stdio"
       },

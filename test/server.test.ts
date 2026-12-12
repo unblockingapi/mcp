@@ -65,8 +65,12 @@ test("server metadata stays in sync", async () => {
   assert.equal(serverJson.name, pkg.mcpName);
 
   // Tools removed in 0.4.0, and templates (gone in 0.10.0), must not come back in any published text.
+  // (google_search came back in 0.13.0 as a data tool; the listings describe the data tools in general terms.)
   const published = JSON.stringify([pkg.description, pkg.keywords, serverJson.description, plugin.description, plugin.keywords, market.plugins[0].description]);
-  assert.doesNotMatch(published, /google_search|google-search|list_templates|idealista_property|ahrefs_website_authority|serp|template/i);
+  assert.doesNotMatch(published, /list_templates|idealista_property|ahrefs_website_authority|serp|template/i);
+  // The listings say the server has data tools, and the MCP Registry caps its description at 100 characters.
+  for (const text of [pkg.description, serverJson.description, plugin.description, market.plugins[0].description]) assert.match(text, /search, news.*JSON/);
+  assert.ok(serverJson.description.length <= 100, `server.json description is ${serverJson.description.length} characters`);
 });
 
 test("the free re-read window is stated from the page cache's TTL, and max_age is not sold as free", async () => {
