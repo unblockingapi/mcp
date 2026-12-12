@@ -24,7 +24,7 @@ same names as query parameters).
 | `render` | Omit it: the API fetches plainly first and uses a browser when the page is blocked or empty (learned per site). `true` always uses a browser. `false` never does: use it only to cap the cost. |
 | `wait_for`, `wait_state`, `settle_ms`, `scroll_steps` (0-10), `wait_min_ms`, `wait_rules`, `detect_ms` | Browser waits, for pages that load content late. See the `fetch-tuning` guide. Any of these uses a browser (25 credits). |
 | `max_age` | Accept a cached copy of the same request up to N seconds old (0-300). |
-| `format` | What `response` holds: `html` (default; `raw` is the same), `markdown` (the page as Markdown, same price; good for an LLM or a search index) or `json` (structured data where UnblockingAPI has a template for the page, +5 credits; otherwise the HTML with `"format_unavailable": "json"`, no surcharge). Extract fields from HTML in code: Markdown drops the attributes and markup selectors need. |
+| `format` | What `response` holds: `html` (default; `raw` is the same), `markdown` (the page's main content as Markdown, without its menus, header, footer, sidebars and cookie banners; `main_content=false` for the whole page; same price; good for an LLM or a search index) or `json` (structured data where UnblockingAPI has a template for the page, +5 credits; otherwise the HTML with `"format_unavailable": "json"`, no surcharge). Extract fields from HTML in code: Markdown drops the attributes and markup selectors need. |
 
 ```js
 // Server-side only: the key must never reach a browser.

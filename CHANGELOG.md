@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.12.0 — 2026-12-12
+
+### Changed
+
+- Markdown of a whole page (`format: "markdown"` without `select`, the
+  default) is cut to the page's main content: menus, header, footer, sidebars,
+  dialogs, share/newsletter/ad boxes and in-house cookie banners are dropped.
+  When the cut would keep under a quarter of the page's text, the whole page
+  is converted. The same pass as the API's `format=markdown` (since
+  2026-12-12), run on the fetched HTML so another `select` or `format` stays a
+  free re-read.
+- The guides document `format=markdown` as the page's main content and the
+  API's `main_content=false`.
+- `format=markdown` responses from the API pass through unchanged.
+
+### Added
+
+- `main_content` on `unblock_fetch`: `false` converts the whole page.
+
 ## 0.11.0 — 2026-12-04
 
 UnblockingAPI moved from credit packs to monthly USD plans (from $19), with no

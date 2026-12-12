@@ -18,7 +18,7 @@ import { PAGE_CACHE_TTL_MS, PageCache, shapeBody, type BodyFormat } from "./page
 import { GUIDE_TOPICS, readGuide, type GuideTopic } from "./guides.js";
 import { appUrl, saveKey, startDeviceGrant, waitForApproval, type DeviceGrant } from "./device.js";
 
-export const VERSION = "0.11.0";
+export const VERSION = "0.12.0";
 
 /** Default cap on the body returned to the model, after Markdown conversion or `select`. */
 const DEFAULT_MAX_CHARS = 80_000;
@@ -39,7 +39,7 @@ unblock_fetch is useful for pages a plain HTTP fetch can't read: pages that need
 
 Reading a page:
 - Leave render unset: the API fetches plainly first and switches to a real browser when the page is blocked, a challenge wall or an empty JavaScript shell (learned per site). render_reason says which. Set render: false only to cap the cost: a page that needs a browser then fails (free) or comes back without its JavaScript content.
-- The body comes back as Markdown by default. Ask for format "html" when you need markup or attributes (links, data-* values, custom elements); add select (a CSS selector) to keep only the part you need, such as the items of a list. Re-reading the same fetch with another select or format reuses the page already fetched: no new request, no credit.
+- The body comes back as Markdown by default, cut to the page's main content (main_content: false for the whole page). Ask for format "html" when you need markup or attributes (links, data-* values, custom elements); add select (a CSS selector) to keep only the part you need, such as the items of a list. Re-reading the same fetch with another select or format reuses the page already fetched: no new request, no credit.
 - Data from a page (search results, listings, prices): fetch it and read the fields yourself. Markdown is enough for most pages; for a long list, use format "html" with select on the repeating item.
 
 When the content you need is missing, change the fetch, not just the reading of it:
@@ -62,6 +62,8 @@ interface RenderOptions {
   maxChars?: number;
   format?: BodyFormat;
   select?: string;
+  /** Markdown of a whole page: its main content only (default) or all of it. */
+  mainContent?: boolean;
   /** Served from the server's copy of an earlier fetch, this many ms old. */
   reusedAgeMs?: number;
   /** The caller already asked for a wait or scroll. */
@@ -101,7 +103,7 @@ function toToolResult(result: ApiResult, opts: RenderOptions = {}): ToolResult {
     // re-read keep working), but passed through as it is if it arrives.
     body = typeof result.response === "string" ? result.response : "";
   } else {
-    ({ body, matched, selectError } = shapeBody(html, format, opts.select));
+    ({ body, matched, selectError } = shapeBody(html, format, opts.select, opts.mainContent ?? true));
   }
 
   const totalChars = body.length;
@@ -449,6 +451,13 @@ export function createServer(client: UnblockingApiClient, options: ServerOptions
             'How the page comes back. "markdown" (default): text, headings, links and ' +
               'lists, a fraction of the size. "html": the cleaned markup, for attributes, custom elements and choosing a select.',
           ),
+        main_content: z
+          .boolean()
+          .optional()
+          .describe(
+            "Markdown without select: true (default) keeps the page's main content and drops its menus, header, footer, " +
+              "sidebars and cookie banners; false converts the whole page. A free re-read like format and select.",
+          ),
         select: z
           .string()
           .max(500)
@@ -467,7 +476,7 @@ export function createServer(client: UnblockingApiClient, options: ServerOptions
       },
       annotations: readOnly,
     },
-    async ({ max_chars, format, select, fresh, ...params }) =>
+    async ({ max_chars, format, select, main_content, fresh, ...params }) =>
       planCheck.wrap(client, () => safe(async () => {
         const fetchParams = params as UnblockParams;
         const key = PageCache.key(client.apiKey, fetchParams);
@@ -476,11 +485,11 @@ export function createServer(client: UnblockingApiClient, options: ServerOptions
         );
         const reused = fresh ? undefined : pageCache.get(key);
         if (reused) {
-          return toToolResult(reused.result, { maxChars: max_chars, format, select, tunedWait, reusedAgeMs: reused.ageMs });
+          return toToolResult(reused.result, { maxChars: max_chars, format, select, mainContent: main_content, tunedWait, reusedAgeMs: reused.ageMs });
         }
         const result = await client.unblock(fetchParams);
         if (result.status === "succeeded" && client.apiKey) pageCache.set(key, result);
-        return toToolResult(result, { maxChars: max_chars, format, select, tunedWait });
+        return toToolResult(result, { maxChars: max_chars, format, select, mainContent: main_content, tunedWait });
       })),
   );
 
