@@ -33,6 +33,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { UnblockingApiClient } from "./client.js";
 import { lookupToken, looksLikeApiKey, type OAuthConfig } from "./oauth.js";
 import { VERSION, createServer } from "./server.js";
+import { DataApiCatalog } from "./data-apis.js";
 
 const port = Number(process.env.PORT || 8080);
 const baseUrl = process.env.UNBLOCKINGAPI_BASE_URL || undefined;
@@ -146,6 +147,9 @@ function describe(body: unknown): string {
     .join(",");
 }
 
+/** The live data APIs (keyless GET /apis), shared by every request. */
+const dataApiCatalog = new DataApiCatalog(() => new UnblockingApiClient({ apiKey: "", baseUrl }).listApis());
+
 async function handleMcp(req: IncomingMessage, res: ServerResponse): Promise<string> {
   if (req.method !== "POST") {
     // Stateless: no standalone SSE stream to GET and no session to DELETE.
@@ -190,7 +194,9 @@ async function handleMcp(req: IncomingMessage, res: ServerResponse): Promise<str
   }
   const apiKey = caller.kind === "key" ? caller.apiKey : "";
 
-  const server = createServer(new UnblockingApiClient({ apiKey, baseUrl, timeoutMs }));
+  // One tool per live data API; the list is the same for every caller and cached.
+  const dataApis = await dataApiCatalog.get();
+  const server = createServer(new UnblockingApiClient({ apiKey, baseUrl, timeoutMs }), { dataApis });
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   res.on("close", () => {
     void transport.close();

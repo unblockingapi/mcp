@@ -123,6 +123,43 @@ export interface MeInfo {
   concurrent_requests?: number | null;
 }
 
+/** One parameter of a data API, as GET /apis lists it (core's StructuredApis::Params). */
+export interface DataApiParam {
+  name: string;
+  type: "string" | "integer" | "boolean";
+  required?: boolean;
+  default?: string | number | boolean;
+  description?: string;
+  enum?: (string | number)[];
+  min?: number;
+  max?: number;
+  max_length?: number;
+  /** A Ruby regexp source; the API checks it, clients need not. */
+  pattern?: string;
+}
+
+/** A live data API, as GET /apis lists it. */
+export interface DataApiEntry {
+  slug: string;
+  title: string;
+  description: string;
+  credits: number;
+  params: DataApiParam[];
+  output_schema?: unknown;
+  endpoint?: string;
+}
+
+/** The answer of POST /apis/<slug>. */
+export interface DataApiResult {
+  job_id?: string;
+  api: string;
+  status: "succeeded" | "failed";
+  credits_used: number;
+  response_time_ms?: number;
+  response?: unknown;
+  error?: string;
+}
+
 export const BILLING_URL = "https://app.unblockingapi.com/billing";
 export const NO_PLAN_MESSAGE = `Your UnblockingAPI account has no active plan. Subscribe at ${BILLING_URL}`;
 export const OUT_OF_CREDITS_MESSAGE = `Out of credits for this billing month. Upgrade or renew early at ${BILLING_URL}`;
@@ -178,41 +215,80 @@ export class UnblockingApiClient {
 
     // Bodies without a `status` are plain `{error}` envelopes from auth, credit,
     // validation or concurrency gates — never a crawl result.
-    if (!isResult) {
-      const msg = (json as { error?: string })?.error;
-      switch (res.status) {
-        case 401:
-          throw new UnblockingApiError("Invalid or missing API key (HTTP 401).", 401, json);
-        case 402:
-          // The API's text says which refusal it is (no plan / out of credits);
-          // without one, /me tells them apart.
-          throw new UnblockingApiError(`${msg ?? (await this.paymentFallback())} (HTTP 402).`, 402, json);
-        case 422:
-          throw new UnblockingApiError(`${msg ?? "Invalid parameters"} (HTTP 422).`, 422, json);
-        case 429:
-          throw new UnblockingApiError(
-            `${msg ?? CONCURRENCY_MESSAGE} (HTTP 429).` +
-              (/retry/i.test(msg ?? "") ? "" : " Wait for an in-flight request to finish, then retry."),
-            429,
-            json,
-          );
-        case 503:
-          throw new UnblockingApiError(
-            `${msg ?? "Service temporarily unavailable"} (HTTP 503). Retry in a few seconds.`,
-            503,
-            json,
-          );
-        default:
-          throw new UnblockingApiError(
-            `${msg ?? "Unexpected response"} (HTTP ${res.status}).`,
-            res.status,
-            json,
-          );
-      }
-    }
+    if (!isResult) await this.throwForEnvelope(res, json);
 
     // 200 / 404 successes, plus 500 / 503 / 504 which carry a failed result body.
     return { ...(json as ApiResult), credits_used: creditsUsed(json, res.headers) };
+  }
+
+  /** Throws the error a body without `status` stands for (auth, credits, validation, concurrency). */
+  private async throwForEnvelope(res: Response, json: unknown): Promise<never> {
+    const msg = (json as { error?: string })?.error;
+    switch (res.status) {
+      case 401:
+        throw new UnblockingApiError("Invalid or missing API key (HTTP 401).", 401, json);
+      case 402:
+        // The API's text says which refusal it is (no plan / out of credits);
+        // without one, /me tells them apart.
+        throw new UnblockingApiError(`${msg ?? (await this.paymentFallback())} (HTTP 402).`, 402, json);
+      case 422:
+        throw new UnblockingApiError(`${msg ?? "Invalid parameters"} (HTTP 422).`, 422, json);
+      case 429:
+        throw new UnblockingApiError(
+          `${msg ?? CONCURRENCY_MESSAGE} (HTTP 429).` +
+            (/retry/i.test(msg ?? "") ? "" : " Wait for an in-flight request to finish, then retry."),
+          429,
+          json,
+        );
+      case 503:
+        throw new UnblockingApiError(
+          `${msg ?? "Service temporarily unavailable"} (HTTP 503). Retry in a few seconds.`,
+          503,
+          json,
+        );
+      default:
+        throw new UnblockingApiError(
+          `${msg ?? "Unexpected response"} (HTTP ${res.status}).`,
+          res.status,
+          json,
+        );
+    }
+  }
+
+  /**
+   * GET or POST /apis/<slug>: one data API call. Parameters as JSON; the answer
+   * is the API's envelope (job_id, api, status, credits_used, response or error).
+   */
+  async callApi(slug: string, params: Record<string, unknown>): Promise<DataApiResult> {
+    if (!this.apiKey) throw new UnblockingApiError(missingKeyMessage(), 401);
+    const body: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(params)) {
+      if (value === undefined || value === null || value === "") continue;
+      body[key] = value;
+    }
+    const res = await this.fetchWithTimeout(`${this.baseUrl}/apis/${encodeURIComponent(slug)}`, {
+      method: "POST",
+      headers: { "X-Api-Key": this.apiKey, "Content-Type": "application/json", Accept: "application/json", "User-Agent": "unblockingapi-mcp" },
+      body: JSON.stringify(body),
+    });
+    const json = await this.parseJson(res);
+    if (res.status === 404 && !(typeof json === "object" && json !== null && "status" in json)) {
+      throw new UnblockingApiError(`The ${slug} API is not available right now (HTTP 404). Try again later.`, 404, json);
+    }
+    if (!(typeof json === "object" && json !== null && "status" in json)) await this.throwForEnvelope(res, json);
+    return { ...(json as DataApiResult), credits_used: creditsUsed(json, res.headers) ?? 0 };
+  }
+
+  /** GET /apis (keyless, free): the live data APIs and their parameters. */
+  async listApis(timeoutMs = 10_000): Promise<DataApiEntry[]> {
+    const res = await this.fetchWithTimeout(
+      `${this.baseUrl}/apis`,
+      { method: "GET", headers: { Accept: "application/json", "User-Agent": "unblockingapi-mcp" } },
+      timeoutMs,
+    );
+    const json = (await this.parseJson(res)) as { apis?: unknown };
+    if (!res.ok || !Array.isArray(json?.apis)) throw new UnblockingApiError(`GET /apis failed (HTTP ${res.status}).`, res.status, json);
+    return json.apis as DataApiEntry[];
   }
 
   /** GET /me (free). Throws on any failure; callers that only want a hint catch it. */

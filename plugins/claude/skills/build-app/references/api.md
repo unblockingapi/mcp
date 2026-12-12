@@ -128,6 +128,36 @@ request (200 or a target 404) costs, by what actually ran:
 
 `GET https://api.unblockingapi.com/pricing.json` (no key) has the current plans.
 
+## Data APIs: search, news, maps as JSON
+
+Besides `/unblock`, the API has data APIs: a few parameters in, clean JSON out,
+at a fixed price per call. Google Search, News, Images, Videos, Maps and Places
+are the first. Use one when it covers the data you need: there is no page to
+read and nothing to keep in step with a site's markup.
+
+`GET https://api.unblockingapi.com/apis` (no key) lists the live ones, each with
+its `params` (name, type, required, default, min/max, description), its
+`output_schema`, its `credits` per call and its `endpoint`. Call one with the
+same key as `/unblock`:
+
+```js
+const res = await fetch("https://api.unblockingapi.com/apis/google-search", {
+  method: "POST",
+  headers: { "X-Api-Key": process.env.UNBLOCKINGAPI_KEY, "Content-Type": "application/json" },
+  body: JSON.stringify({ q: "espresso machine", country: "us", page: 1 }),
+});
+const { status, credits_used, response, error } = await res.json();
+// response.organic: [{ position, title, url, snippet, date, sitelinks }, …]
+```
+
+- `status` is `succeeded` or `failed`; `credits_used` is the API's price on
+  success and 0 otherwise. A call that finds nothing fails with a 404 and is
+  free, so try other parameters.
+- A bad parameter is a 422 with `error` saying which. An API that is not live
+  answers 404 `{"error": "No such API"}`.
+- 401, 402 and 429 mean what they mean for `/unblock`, and the credits come
+  from the same monthly balance.
+
 ## Timeouts and concurrency
 
 - A plain fetch takes seconds. A rendered one usually 5-20 s, worst case about

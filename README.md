@@ -14,6 +14,7 @@ sign in, no install. Or run it locally with `npx -y @unblockingapi/mcp`.
 | Tool | What it does | Cost |
 | --- | --- | --- |
 | `unblock_fetch` | Fetch public web pages that block simple requests, and get clean Markdown or HTML back. Picks plain HTTP or a real browser per site by itself. Optionally narrowed with a CSS `select`. | 1 credit when no browser was needed (non-rendered), 25 when a browser ran (rendered) ([Credits](#credits)); re-reading the same fetch is free |
+| `google_search`, `google_news`, `google_images`, `google_videos`, `google_maps`, `google_places` | One tool per live data API: a few parameters in, the results as clean JSON. The list comes from the API (`GET /apis`), so a new API appears without an update. | the API's fixed price per successful call (15 credits; Maps 45); failed and empty calls are free |
 | `get_build_guide` | Guides for building apps on the REST API with plain HTTP: API reference, extracting data from pages, getting complete pages, and recipes (rank tracker, listings aggregator, price monitor). | free |
 
 Failed requests are free. The server's instructions, tool descriptions and the
@@ -42,6 +43,8 @@ is free.
 | --- | --- | --- |
 | `unblock_fetch` | `POST https://api.unblockingapi.com/unblock` (JSON body) | `X-Api-Key` |
 | (first tool call per key) | `GET https://api.unblockingapi.com/me` (free): warns when the account has no active plan | `X-Api-Key` |
+| `google_search` and the other data tools | `POST https://api.unblockingapi.com/apis/<slug>` (JSON body) | `X-Api-Key` |
+| (listing the data tools) | `GET https://api.unblockingapi.com/apis` (free): the live data APIs and their parameters, every 5 minutes | none |
 | `get_build_guide` | nothing: the guides ship in the package (`guides/`) | none |
 
 ### Removed tools
@@ -52,7 +55,7 @@ exist. Installs of those versions keep working.
 | Old tool | Removed in | Use instead |
 | --- | --- | --- |
 | `find_templates` (and `unblock_fetch`'s `template` argument) | 0.10.0 | `unblock_fetch(url)`, and read the data from the page |
-| `google_search` | 0.4.0 | `unblock_fetch(url: "https://www.google.com/search?q=…")` |
+| `google_search` (the old one, a parser over Google's page) | 0.4.0 | the `google_search` data tool, back since the data APIs |
 | `list_templates` | 0.4.0 | `unblock_fetch(url)` |
 | `idealista_property` | 0.3.0 | `unblock_fetch(url)` |
 | `ahrefs_website_authority` | before 0.2.0 (never on npm) | `unblock_fetch(url)` |

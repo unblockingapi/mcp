@@ -17,6 +17,8 @@ import {
 import { PAGE_CACHE_TTL_MS, PageCache, shapeBody, type BodyFormat } from "./page.js";
 import { GUIDE_TOPICS, readGuide, type GuideTopic } from "./guides.js";
 import { appUrl, saveKey, startDeviceGrant, waitForApproval, type DeviceGrant } from "./device.js";
+import { registerDataApiTools, toolName, type Guard } from "./data-apis.js";
+import type { DataApiEntry } from "./client.js";
 
 export const VERSION = "0.12.0";
 
@@ -346,12 +348,31 @@ export interface ServerOptions {
    * server is bound to one caller's key per request and signs in over OAuth.
    */
   signIn?: SignInOptions;
+  /** The live data APIs (GET /apis): one tool each, beside unblock_fetch. */
+  dataApis?: DataApiEntry[];
+}
+
+/** The instructions, with a paragraph on the data API tools when there are any. */
+export function instructionsFor(apis: DataApiEntry[] = []): string {
+  if (!apis.length) return INSTRUCTIONS;
+  const names = apis.map((a) => `${toolName(a.slug)} (${a.title}, ${a.credits} credits)`).join(", ");
+  return (
+    `${INSTRUCTIONS}\n\nData tools: ${names}. Each takes a few parameters and answers clean JSON at a fixed price per call; ` +
+    "failed calls and calls without results are free. When one covers what you need, use it instead of fetching the same results " +
+    "as a web page with unblock_fetch: no page to read, no browser to wait for."
+  );
+}
+
+/** The data API tools' error handling: the same subscribe notice and error text as unblock_fetch. */
+export function dataApiGuard(client: UnblockingApiClient): Guard {
+  return (fn) => planCheck.wrap(client, () => safe(fn));
 }
 
 export function createServer(client: UnblockingApiClient, options: ServerOptions = {}): McpServer {
-  const server = new McpServer({ name: "unblockingapi", title: "UnblockingAPI", version: VERSION }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "unblockingapi", title: "UnblockingAPI", version: VERSION }, { instructions: instructionsFor(options.dataApis) });
 
   if (options.signIn) registerSignIn(server, client, options.signIn);
+  if (options.dataApis?.length) registerDataApiTools(server, client, options.dataApis, dataApiGuard(client));
 
   // --- Tool: unblock_fetch -----------------------------------------------------
   server.registerTool(

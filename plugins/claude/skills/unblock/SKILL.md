@@ -11,6 +11,13 @@ public pages that need JavaScript, refuse simple requests or depend on location.
 
 ## Workflow
 
+0. **Google results, news, images, videos, maps or places? Use a data tool.**
+   When the server offers `google_search`, `google_news`, `google_images`,
+   `google_videos`, `google_maps` or `google_places`, call it instead of fetching
+   the results page: it takes a few parameters (`q`, `country`, …) and answers
+   clean JSON at a fixed price per call (failed and empty calls are free).
+   Use `unblock_fetch` for every other page, and for these when no data tool is
+   listed.
 1. **Leave `render` unset.** `unblock_fetch(url)` lets the API decide: a fast plain
    fetch first, and a real browser instead when that comes back blocked, as a
    challenge wall or as an empty JavaScript shell. It learns per site, so the next

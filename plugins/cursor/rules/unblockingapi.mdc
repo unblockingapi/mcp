@@ -8,7 +8,13 @@ an empty page or a challenge page, use the `unblock_fetch` tool from the
 `unblockingapi` MCP server. Leave `render` unset: the API fetches plainly first
 and uses a real browser only when the page needs one.
 
-When you need data from a page (search results, a marketplace, listings), read
+For Google results, news, images, videos, maps or places, use the server's data
+tools when it lists them (`google_search`, `google_news`, `google_images`,
+`google_videos`, `google_maps`, `google_places`): a few parameters in, clean JSON
+out, at a fixed price per call; failed and empty calls are free.
+
+When you need data from a page (a marketplace, listings, search results without a
+data tool), read
 the fields from what comes back; for a long list use `format: "html"` with
 `select` on the repeating item. A successful `unblock_fetch`
 costs 1 credit, or 25 when the page needed a browser; failures are free, and

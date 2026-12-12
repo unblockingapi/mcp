@@ -11,8 +11,34 @@ Track where domains rank on Google for a list of keywords, per country, over tim
 
 ## Fetching
 
-One request per keyword per country per check. The response is Google's results
-page as HTML; your code reads the organic results from it:
+One call per keyword per country per check, to the Google Search data API
+(`POST /apis/google-search`, see the API guide's "Data APIs"). It answers the
+organic results as JSON, so there is no page to parse:
+
+```js
+const res = await fetch("https://api.unblockingapi.com/apis/google-search", {
+  method: "POST",
+  headers: { "X-Api-Key": apiKey, "Content-Type": "application/json" },
+  body: JSON.stringify({ q: keyword, country, language, page: 1 }),
+});
+const body = await res.json();
+if (body.status !== "succeeded") throw new Error(body.error);   // free; retry next run
+const results = body.response.organic;                          // [{ position, title, url, snippet }]
+const hit = results.find((r) => { const h = hostOf(r.url); return h === domain || h.endsWith("." + domain); });  // exact host or a real subdomain, never notexample.com
+await saveRanking({ keywordId, position: hit?.position ?? null, url: hit?.url, title: hit?.title, top: results.slice(0, 10) });
+
+function hostOf(url) { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } }
+```
+
+- Ten organic results per call; `page` 2 to 10 goes deeper, up to the top 100.
+  Not found = "not in the top N" (store null).
+- `country` and `language` set where Google searches from and its interface
+  language: results differ by country.
+- People also ask, related searches and top stories come in the same answer
+  (`people_also_ask`, `related_searches`, `top_stories`) if you want to track them.
+
+If `GET /apis` does not list `google-search` yet, fetch the results
+page through `/unblock` and read it instead:
 
 ```js
 import { parseHTML } from "linkedom";   // or cheerio
@@ -57,17 +83,18 @@ function parseGoogleHtml(html) {
 
 ## Cost
 
-One request per keyword per country per check. Google usually needs a browser, so
-plan for 25 credits a check. For 100 keywords in 1 country:
+One call per keyword per country per check. With the Google Search data API a
+check is 15 credits, and a check that finds nothing is free. For 100 keywords in
+1 country:
 
 | Schedule | Checks a month | Credits a month | Plan |
 | --- | --- | --- | --- |
-| Weekly | 100 x 52 / 12 = ~430 | ~430 x 25 = ~10,800 | Hobby (82,500) |
-| Daily | 100 x 30 = 3,000 | 3,000 x 25 = 75,000 | Hobby (82,500), with little to spare; Starter (275,000) for a second country or more keywords |
+| Weekly | 100 x 52 / 12 = ~430 | ~430 x 15 = ~6,500 | Hobby (82,500) |
+| Daily | 100 x 30 = 3,000 | 3,000 x 15 = 45,000 | Hobby (82,500); Starter (275,000) for more countries or keywords |
 
-Leave `render` unset: a check Google answers without a browser costs 1, and
-`render: false` would make most checks fail. Read `credits_used` to see what each
-check cost.
+Through `/unblock` instead, Google usually needs a browser: plan for 25 credits a
+check (75,000 a month for the daily row). Leave `render` unset there, and read
+`credits_used` to see what each check cost.
 
 ## UI
 

@@ -15,7 +15,9 @@
  */
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { UnblockingApiClient, missingKeyMessage } from "./client.js";
-import { VERSION, createServer } from "./server.js";
+import { VERSION, createServer, dataApiGuard } from "./server.js";
+import { DataApiCatalog, syncDataApiTools } from "./data-apis.js";
+import type { RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { login } from "./login.js";
 import { readSavedKey } from "./device.js";
 
@@ -40,10 +42,21 @@ const timeoutMs = process.env.UNBLOCKINGAPI_TIMEOUT_MS
   : undefined;
 
 // No key at all: offer the device-code sign-in as a tool.
-export const server = createServer(
-  new UnblockingApiClient({ apiKey, baseUrl, timeoutMs }),
-  apiKey ? {} : { signIn: {} },
-);
+const client = new UnblockingApiClient({ apiKey, baseUrl, timeoutMs });
+export const server = createServer(client, apiKey ? {} : { signIn: {} });
+
+/**
+ * One tool per live data API (src/data-apis.ts). Listed before the server
+ * connects, then kept in line with the live list: an API set live or disabled
+ * appears or goes within the catalog's TTL, and the client is told the tool
+ * list changed.
+ */
+const dataApiCatalog = new DataApiCatalog(() => new UnblockingApiClient({ apiKey: "", baseUrl }).listApis());
+const dataApiTools = new Map<string, RegisteredTool>();
+const dataApiVersions = new Map<string, string>();
+async function refreshDataApis(): Promise<void> {
+  syncDataApiTools(server, client, await dataApiCatalog.get(), dataApiTools, dataApiVersions, dataApiGuard(client));
+}
 
 async function main() {
   // `npx @unblockingapi/mcp login`: the same sign-in, for a terminal.
@@ -55,6 +68,8 @@ async function main() {
     // show the tool list, but every fetch will fail fast with a clear error.
     process.stderr.write(`[unblockingapi-mcp] WARNING: ${missingKeyMessage()}\n`);
   }
+  await refreshDataApis();
+  setInterval(() => void refreshDataApis(), 5 * 60_000).unref();
   const transport = new StdioServerTransport();
   await server.connect(transport);
   process.stderr.write(`[unblockingapi-mcp] v${VERSION} started (stdio)\n`);
