@@ -5,9 +5,10 @@
  * the agent wanted. Two levers, both applied here rather than in the API so
  * they cost no extra request:
  *
- *   - format: Markdown (the default) keeps headings, links, lists and text
- *     and drops markup: a 1.16 MB reddit listing becomes ~50 KB. A whole
- *     page is cut to its main content first (mainContentHtml).
+ *   - format: Markdown (the default, written by ./markdown.ts) keeps
+ *     headings, links, lists and text and drops markup: a 1.16 MB reddit
+ *     listing becomes ~50 KB. A whole page is cut to its main content first
+ *     (mainContentHtml).
  *   - select: a CSS selector keeps only the matching elements (e.g. the
  *     posts of a feed, the rows of a table), as HTML or Markdown.
  *
@@ -17,20 +18,13 @@
  */
 import { createHash } from "node:crypto";
 import { parseHTML } from "linkedom";
-import TurndownService from "turndown";
 import type { ApiResult } from "./client.js";
+import { baseUrlOf, DROP, htmlToMarkdown } from "./markdown.js";
 
 export type BodyFormat = "markdown" | "html";
 
-const turndown = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced", bulletListMarker: "-" });
-// "template" here is the HTML <template> element (inert markup), not anything of the API's.
-turndown.remove(["script", "style", "noscript", "iframe", "template", "svg" as keyof HTMLElementTagNameMap]);
-
-export function toMarkdown(html: string): string {
-  return turndown
-    .turndown(html)
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+export function toMarkdown(html: string, baseUrl?: string): string {
+  return htmlToMarkdown(html, baseUrl);
 }
 
 /*
@@ -46,7 +40,6 @@ export function toMarkdown(html: string): string {
  * It never does worse than the whole page: when the cut keeps under a
  * quarter of the text, the whole page is converted.
  */
-const DROP = "head, script, style, noscript, iframe, template, svg, canvas, link, meta, object, embed";
 const CHROME = [
   "nav", "header", "footer", "aside", "dialog", "form[role=search]",
   "[role=navigation]", "[role=banner]", "[role=contentinfo]", "[role=complementary]",
@@ -57,7 +50,7 @@ const CONTENT = "main, [role=main], article";
 const FURNITURE_WORDS = new Set([
   "cookie", "cookies", "consent", "gdpr", "cmp", "newsletter", "subscribe", "subscription", "popup", "modal",
   "overlay", "share", "sharing", "social", "breadcrumb", "breadcrumbs", "advert", "advertisement", "ad", "ads",
-  "adslot", "promo", "sidebar", "related", "skiplink", "skip",
+  "adslot", "promo", "sidebar", "related", "skiplink", "skip", "editsection",
 ]);
 const MAX_FURNITURE_SHARE = 0.4;
 const COOKIE_TEXT = /cookie|consent|gdpr|kakor|samtycke/i;
@@ -75,6 +68,8 @@ const COOKIE_BLOCKS = "div, section, aside, form, dialog, footer, p";
 // cookies links to real pages; a banner's "Accept" link is `#`).
 const BUTTONS = "button, input[type=button], input[type=submit], [role=button], a[href^='#'], a[href^='javascript'], a:not([href])";
 const BUTTON_MAX_TEXT = 40;
+/** A list of at least this many links, each with its hreflang, is a language switcher. */
+const LANGUAGE_LINKS = 3;
 const MIN_SHARE = 0.25;
 const MIN_CHARS = 200;
 
@@ -117,6 +112,22 @@ function furnitureNamed(el: Element): boolean {
     .some((w) => FURNITURE_WORDS.has(w));
 }
 
+/** A language switcher (Wikipedia's "22 languages") goes with the label and button around it. */
+function removeLanguageLists(body: Element): void {
+  for (const list of body.querySelectorAll("ul, ol")) {
+    if (!body.contains(list) || containsContent(list)) continue;
+    const links = [...list.querySelectorAll("a[href]")];
+    if (links.length < LANGUAGE_LINKS) continue;
+    if (links.filter((a) => a.hasAttribute("hreflang") || a.hasAttribute("lang")).length < links.length * 0.8) continue;
+    const limit = textLength(list) + 100;
+    let node: Element = list;
+    for (let p = node.parentElement; p && !containsContent(p) && !p.querySelector("h1, h2, h3, h4, h5, h6") && textLength(p) <= limit; p = p.parentElement) {
+      node = p;
+    }
+    node.remove();
+  }
+}
+
 function contentRoot(body: Element): Element {
   const mains = [...body.querySelectorAll("main, [role=main]")].filter((m) => !m.parentElement?.closest("main, [role=main]"));
   if (mains.length === 1) return mains[0];
@@ -150,6 +161,7 @@ export function mainContentHtml(html: string): string {
     if (!body.contains(el) || !furnitureNamed(el) || containsContent(el) || textLength(el) > limit) continue;
     el.remove();
   }
+  removeLanguageLists(body);
 
   const root = contentRoot(body);
   const chars = textLength(root);
@@ -168,29 +180,36 @@ export interface Selection {
  * custom elements often keep their data there) or Markdown, separated by a
  * rule. Throws on an invalid selector.
  */
-export function selectFrom(html: string, selector: string, format: BodyFormat): Selection {
+export function selectFrom(html: string, selector: string, format: BodyFormat, url?: string): Selection {
   const { document } = parseHTML(html);
   const elements = [...document.querySelectorAll(selector)] as Element[];
-  const parts = elements.map((el) => (format === "html" ? el.outerHTML : toMarkdown(el.outerHTML)));
+  const base = baseUrlOf(html, url);
+  const parts = elements.map((el) => (format === "html" ? el.outerHTML : toMarkdown(el.outerHTML, base)));
   return { matched: elements.length, body: parts.join(format === "html" ? "\n\n" : "\n\n---\n\n") };
 }
 
 /** The body the model sees for a non-JSON result, before truncation. */
-export function shapeBody(html: string, format: BodyFormat, select?: string, mainContent = true): { body: string; matched?: number; selectError?: string } {
+export function shapeBody(
+  html: string,
+  format: BodyFormat,
+  select?: string,
+  mainContent = true,
+  url?: string,
+): { body: string; matched?: number; selectError?: string } {
   if (select) {
     try {
-      const { matched, body } = selectFrom(html, select, format);
+      const { matched, body } = selectFrom(html, select, format, url);
       return { body, matched };
     } catch (err) {
-      return { body: format === "html" ? html : wholeMarkdown(html, mainContent), selectError: (err as Error).message };
+      return { body: format === "html" ? html : wholeMarkdown(html, mainContent, url), selectError: (err as Error).message };
     }
   }
-  return { body: format === "html" ? html : wholeMarkdown(html, mainContent) };
+  return { body: format === "html" ? html : wholeMarkdown(html, mainContent, url) };
 }
 
-/** A whole page as Markdown: its main content unless the caller asked for all of it. */
-function wholeMarkdown(html: string, mainContent: boolean): string {
-  return toMarkdown(mainContent ? mainContentHtml(html) : html);
+/** A whole page as Markdown: its main content unless the caller asked for all of it. Links absolute against `url`. */
+function wholeMarkdown(html: string, mainContent: boolean, url?: string): string {
+  return toMarkdown(mainContent ? mainContentHtml(html) : html, baseUrlOf(html, url));
 }
 
 /**

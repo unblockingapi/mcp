@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.13.0 — 2026-12-12
+
+### Added
+
+- One tool per live data API: `google_search`, `google_news`, `google_images`,
+  `google_videos`, `google_maps` and `google_places`, each with the API's own
+  parameters, answering clean JSON at the API's fixed price (failed and empty
+  calls are free). The list comes from the API's keyless `GET /apis`, cached
+  for 5 minutes, so an API an admin sets live appears without a release; the
+  stdio server adds and removes tools as the list changes. The instructions
+  name them and prefer them to fetching the same results as a page.
+- The build guide documents the data APIs, and the rank tracker recipe uses
+  the Google Search API (15 credits a check, free when empty).
+
+### Changed
+
+- Markdown is written by our own converter (`src/markdown.ts`, a port of the
+  API's `Crawlers::MarkdownWriter`) instead of turndown, which is gone. It
+  reads the page the way a person does: a link around a card goes on the
+  card's heading (`### [Title](url)`), a list of cards is not an indented
+  Markdown list, a table is a Markdown table only when it has header cells
+  (a layout table is one line per row), same-page anchors (`¶`, `#…`,
+  `javascript:`) keep only their text, images without alt text, `data:`
+  images, pictures repeating their caption and form controls are dropped,
+  `&nbsp;` is a space, and links are absolute against the page's address.
+- Language switchers (a list of `hreflang` links, Wikipedia's "22 languages")
+  and Wikipedia's `[edit]` links are left out of the main content.
+
 ## 0.12.0 — 2026-12-12
 
 ### Changed

@@ -20,7 +20,7 @@ import { appUrl, saveKey, startDeviceGrant, waitForApproval, type DeviceGrant } 
 import { registerDataApiTools, toolName, type Guard } from "./data-apis.js";
 import type { DataApiEntry } from "./client.js";
 
-export const VERSION = "0.12.0";
+export const VERSION = "0.13.0";
 
 /** Default cap on the body returned to the model, after Markdown conversion or `select`. */
 const DEFAULT_MAX_CHARS = 80_000;
@@ -105,7 +105,7 @@ function toToolResult(result: ApiResult, opts: RenderOptions = {}): ToolResult {
     // re-read keep working), but passed through as it is if it arrives.
     body = typeof result.response === "string" ? result.response : "";
   } else {
-    ({ body, matched, selectError } = shapeBody(html, format, opts.select, opts.mainContent ?? true));
+    ({ body, matched, selectError } = shapeBody(html, format, opts.select, opts.mainContent ?? true, result.url));
   }
 
   const totalChars = body.length;

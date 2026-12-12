@@ -107,3 +107,19 @@ test("main_content false converts the whole page; select is never cut", () => {
 
   assert.equal(shapeBody(html, "markdown", "footer").body, "Foot");
 });
+
+test("a language switcher goes with its label, the title next to it stays", () => {
+  const out = md(`<body><main>
+    <div class="title-row"><h1>Web scraping</h1>
+      <div class="langs"><span>3 languages</span><ul>
+        <li><a href="https://de.e.org/x" hreflang="de" lang="de">Deutsch</a></li>
+        <li><a href="https://fr.e.org/x" hreflang="fr" lang="fr">Français</a></li>
+        <li><a href="https://sv.e.org/x" hreflang="sv" lang="sv">Svenska</a></li>
+      </ul><a href="/edit">Edit links</a></div>
+    </div>
+    <p>${prose("Main")}</p>
+    </main></body>`);
+  assert.match(out, /# Web scraping/);
+  assert.match(out, /Main sentence 11/);
+  for (const gone of ["Deutsch", "3 languages", "Edit links"]) assert.ok(!out.includes(gone), gone);
+});
